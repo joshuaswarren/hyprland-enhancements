@@ -197,7 +197,7 @@ index f987135..b5157b4 100644
      m_window->setBox(wb);
  
 diff --git a/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp b/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
-index b1960c8..2fbcb7e 100644
+index b1960c8..2473394 100644
 --- a/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
 +++ b/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
 @@ -1,6 +1,7 @@
@@ -208,7 +208,7 @@ index b1960c8..2fbcb7e 100644
  #include "../../state/WorkspaceState.hpp"
  #include "../../state/workspace/Resolver.hpp"
  #include "../../desktop/state/FocusState.hpp"
-@@ -10,363 +11,382 @@
+@@ -10,363 +11,391 @@
  #include "../../layout/algorithm/Algorithm.hpp"
  #include "../../managers/fullscreen/FullscreenController.hpp"
  
@@ -434,15 +434,20 @@ index b1960c8..2fbcb7e 100644
  
  bool CUnifiedWorkspaceSwipeGesture::begin(PHLMONITOR monitor) {
 -    if (isGestureInProgress())
--        return false;
--
++    if (!start(monitor))
+         return false;
+ 
 -    const auto MONITOR = monitor;
 -    if (!MONITOR || !MONITOR->m_enabled || !MONITOR->m_activeWorkspace)
++    ++m_sessionSerial;
++    return true;
++}
++
++bool CUnifiedWorkspaceSwipeGesture::start(PHLMONITOR monitor) {
 +    if (isGestureInProgress() || !monitor || !monitor->m_enabled || !monitor->m_activeWorkspace)
          return false;
  
 -    const auto PWORKSPACE = MONITOR->m_activeWorkspace;
-+    m_sessionSerial++;
 +    const auto PWORKSPACE = monitor->m_activeWorkspace;
  
      LOG(Log::DEBUG, "CUnifiedWorkspaceSwipeGesture::begin: Starting a swipe from {}", PWORKSPACE->displayName());
@@ -543,21 +548,21 @@ index b1960c8..2fbcb7e 100644
 +    const double fastFactor = wsSmoothstep(WORKSPACE_SWIPE_SPEED_LO, WORKSPACE_SWIPE_SPEED_HI, effSpeed);
 +    const double tau        = WORKSPACE_SWIPE_SLOW_TAU_SEC + fastFactor * (WORKSPACE_SWIPE_FAST_TAU_SEC - WORKSPACE_SWIPE_SLOW_TAU_SEC);
 +    const double alpha      = 1.0 - std::exp(-dt / tau);
-+
+ 
+-    auto workspaceLeft  = State::Workspace::resolver()->getWorkspaceTargetFromString((*PSWIPEUSER ? "r-1" : "m-1"), m_monitor.lock());
+-    auto workspaceRight = State::Workspace::resolver()->getWorkspaceTargetFromString((*PSWIPEUSER ? "r+1" : "m+1"), m_monitor.lock());
 +    m_displayedDelta += err * alpha;
 +    if (std::abs(m_delta - m_displayedDelta) <= WORKSPACE_SWIPE_SETTLE_DELTA)
 +        m_displayedDelta = m_delta;
  
--    auto workspaceLeft  = State::Workspace::resolver()->getWorkspaceTargetFromString((*PSWIPEUSER ? "r-1" : "m-1"), m_monitor.lock());
--    auto workspaceRight = State::Workspace::resolver()->getWorkspaceTargetFromString((*PSWIPEUSER ? "r+1" : "m+1"), m_monitor.lock());
+-    if (!workspaceLeft.valid() || !workspaceRight.valid() || (sameWorkspaceIdentity(workspaceLeft, m_workspaceBegin) && !*PSWIPENEW)) {
+-        cancel();
 +    applyVisualDelta(m_displayedDelta);
 +
 +    if (std::abs(m_delta - m_displayedDelta) > WORKSPACE_SWIPE_SETTLE_DELTA)
 +        g_pHyprRenderer->damageMonitor(pMonitor);
 +}
- 
--    if (!workspaceLeft.valid() || !workspaceRight.valid() || (sameWorkspaceIdentity(workspaceLeft, m_workspaceBegin) && !*PSWIPENEW)) {
--        cancel();
++
 +void CUnifiedWorkspaceSwipeGesture::applyVisualDelta(double effDelta) {
 +    if (!isGestureInProgress() || !m_monitor)
          return;
@@ -822,18 +827,19 @@ index b1960c8..2fbcb7e 100644
  
 -    if (*PSWIPEFOREVER) {
 -        if (abs(m_delta) >= SWIPEDISTANCE) {
--            const auto MONITOR = m_monitor.lock();
++    if (*PSWIPEFOREVER && !WILL_RUBBERBAND) {
++        if (std::abs(m_delta) >= SWIPEDISTANCE) {
++            m_displayedDelta = m_delta;
++            applyVisualDelta(m_displayedDelta);
+             const auto MONITOR = m_monitor.lock();
 -            const auto SESSION = m_sessionID;
 -            const auto SERIAL  = m_sessionSerial;
 -            // Refocus callbacks may start (and even finish) a replacement after our reset.
 -            if (endSegment() && !isGestureInProgress() && m_sessionSerial == SERIAL && begin(MONITOR))
 -                m_sessionID = SESSION;
-+    if (*PSWIPEFOREVER && !WILL_RUBBERBAND) {
-+        if (std::abs(m_delta) >= SWIPEDISTANCE) {
-+            m_displayedDelta = m_delta;
-+            applyVisualDelta(m_displayedDelta);
 +            end();
-+            begin();
++            // Crossing a workspace boundary does not start a new input gesture.
++            start(MONITOR);
          }
      }
  }
@@ -860,7 +866,7 @@ index b1960c8..2fbcb7e 100644
  
      static auto PSWIPEPERC    = CConfigValue<Config::FLOAT>("gestures:workspace_swipe_cancel_ratio");
      static auto PSWIPEDIST    = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_distance");
-@@ -377,87 +397,114 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
+@@ -377,87 +406,114 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
      const auto  ANIMSTYLE     = m_workspaceBegin->m_renderOffset->getStyle();
      const bool  VERTANIMS     = ANIMSTYLE == "slidevert" || ANIMSTYLE.starts_with("slidefadevert");
  
@@ -875,6 +881,10 @@ index b1960c8..2fbcb7e 100644
 +        m_workspaceBegin.reset();
 +        return;
 +    }
++
++    auto targetLeft = neighborTarget((*PSWIPEUSER ? "r-1" : "m-1"), MON);
++    auto        targetRight      = neighborTarget((*PSWIPEUSER ? "r+1" : "m+1"), MON);
++    const auto  SWIPEDISTANCE    = std::clamp(*PSWIPEDIST, sc<int64_t>(1LL), sc<int64_t>(UINT32_MAX));
  
 -    // If we've been swiping off the right end with PSWIPENEW enabled, there is
 -    // no workspace there yet, and we need to choose an ID for a new one now.
@@ -882,20 +892,16 @@ index b1960c8..2fbcb7e 100644
 -    const auto RIGHT_ID = workspaceRight.id ? std::get_if<Workspace::SWorkspaceNumberedID>(&*workspaceRight.id) : nullptr;
 -    if (BEGIN_ID && RIGHT_ID && RIGHT_ID->value <= *BEGIN_ID && *PSWIPENEW)
 -        workspaceRight = State::Workspace::resolver()->getWorkspaceTargetFromString("r+1", m_monitor.lock());
-+    auto targetLeft = neighborTarget((*PSWIPEUSER ? "r-1" : "m-1"), MON);
-+    auto        targetRight      = neighborTarget((*PSWIPEUSER ? "r+1" : "m+1"), MON);
-+    const auto  SWIPEDISTANCE    = std::clamp(*PSWIPEDIST, sc<int64_t>(1LL), sc<int64_t>(UINT32_MAX));
- 
--    if (!workspaceLeft.valid() || !workspaceRight.valid()) {
--        cancel();
--        return false;
--    }
 +    const bool  CAN_CREATE_RIGHT   = (*PSWIPENEW != 0) && (m_workspaceBegin->getWindowCount() > 0);
 +    const bool  HAS_RIGHT_REAL     = targetRight.valid() && [&] { const auto P = findTarget(targetRight); return P && P != m_workspaceBegin; }();
 +    const bool  HAS_LEFT_NEIGHBOR  = targetLeft.valid() && [&] { const auto P = findTarget(targetLeft); return P && P != m_workspaceBegin; }();
 +    const bool  HAS_RIGHT_NEIGHBOR = HAS_RIGHT_REAL || CAN_CREATE_RIGHT;
 +    const bool  AT_EDGE_NOW        = ((m_delta < 0.0) && !HAS_LEFT_NEIGHBOR) || ((m_delta > 0.0) && !HAS_RIGHT_NEIGHBOR);
-+
+ 
+-    if (!workspaceLeft.valid() || !workspaceRight.valid()) {
+-        cancel();
+-        return false;
+-    }
 +    if (!HAS_RIGHT_REAL && CAN_CREATE_RIGHT)
 +        targetRight = neighborTarget("r+1", MON);
  
@@ -1039,7 +1045,7 @@ index b1960c8..2fbcb7e 100644
  
          m_workspaceBegin->m_renderOffset->setValue(RENDEROFFSETMIDDLE);
          if (VERTANIMS)
-@@ -466,36 +513,25 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
+@@ -466,36 +522,25 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
              *m_workspaceBegin->m_renderOffset = Vector2D(XDISTANCE, 0.0);
          m_workspaceBegin->m_alpha->setValueAndWarp(1.f);
  
@@ -1091,7 +1097,7 @@ index b1960c8..2fbcb7e 100644
  
          m_workspaceBegin->m_renderOffset->setValue(RENDEROFFSETMIDDLE);
          if (VERTANIMS)
-@@ -504,16 +540,45 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
+@@ -504,16 +549,45 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
              *m_workspaceBegin->m_renderOffset = Vector2D(-XDISTANCE, 0.0);
          m_workspaceBegin->m_alpha->setValueAndWarp(1.f);
  
@@ -1143,10 +1149,10 @@ index b1960c8..2fbcb7e 100644
 +    }
  }
 diff --git a/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp b/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
-index ed8bea0..ea983f8 100644
+index ed8bea0..e94d46e 100644
 --- a/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
 +++ b/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
-@@ -1,63 +1,60 @@
+@@ -1,63 +1,61 @@
  #pragma once
  
  #include "../../helpers/memory/Memory.hpp"
@@ -1189,6 +1195,13 @@ index ed8bea0..ea983f8 100644
 +    uint64_t sessionID() const {
 +        return m_sessionSerial;
 +    }
++
++    bool isGestureInProgress();
++    bool isRubberbanding() const {
++        return m_isRubberbanding;
++    }
++    bool                    isBouncingWorkspace(PHLWORKSPACE ws) const;
++    std::optional<Vector2D> virtualNeighborOffset(PHLWORKSPACE ws, PHLMONITOR pMonitor) const;
  
 -    SParticipant&             acquire(PHLWORKSPACE workspace);
 -    void                      setPreviewOffset(PHLWORKSPACE workspace, const Hyprutils::Math::Vector2D& offset);
@@ -1202,44 +1215,36 @@ index ed8bea0..ea983f8 100644
 -    void                      resetListeners();
 -    bool                      validOrigin() const;
 -    bool                      endSegment();
-+    bool isGestureInProgress();
-+    bool isRubberbanding() const {
-+        return m_isRubberbanding;
-+    }
-+    bool                    isBouncingWorkspace(PHLWORKSPACE ws) const;
-+    std::optional<Vector2D> virtualNeighborOffset(PHLWORKSPACE ws, PHLMONITOR pMonitor) const;
++  private:
++    bool                                  start(PHLMONITOR monitor);
++    void                                  onRenderPre(PHLMONITOR pMonitor);
++    void                                  applyVisualDelta(double effDelta);
  
 -    std::vector<SParticipant> m_participants;
 -    PHLWORKSPACE              m_workspaceBegin = nullptr;
 -    PHLMONITORREF             m_monitor;
--
++    PHLWORKSPACE                          m_workspaceBegin = nullptr;
++    PHLMONITORREF                         m_monitor;
+ 
 -    double                    m_delta            = 0;
 -    int                       m_initialDirection = 0;
 -    float                     m_avgSpeed         = 0;
 -    int                       m_speedPoints      = 0;
 -    uint64_t                  m_sessionID        = 0;
 -    uint64_t                  m_sessionSerial    = 0;
--
--    struct {
--        CHyprSignalListener monitorDisconnect;
--        CHyprSignalListener monitorDestroy;
--        CHyprSignalListener workspaceMonitorChanged;
--        CHyprSignalListener workspaceActiveChanged;
--    } m_listeners;
-+  private:
-+    void                                  onRenderPre(PHLMONITOR pMonitor);
-+    void                                  applyVisualDelta(double effDelta);
-+
-+    PHLWORKSPACE                          m_workspaceBegin = nullptr;
-+    PHLMONITORREF                         m_monitor;
-+
 +    double                                m_delta            = 0;
 +    double                                m_displayedDelta   = 0;
 +    int                                   m_initialDirection = 0;
 +    float                                 m_avgSpeed         = 0;
 +    int                                   m_speedPoints      = 0;
 +    int                                   m_touchID          = 0;
-+
+ 
+-    struct {
+-        CHyprSignalListener monitorDisconnect;
+-        CHyprSignalListener monitorDestroy;
+-        CHyprSignalListener workspaceMonitorChanged;
+-        CHyprSignalListener workspaceActiveChanged;
+-    } m_listeners;
 +    std::chrono::steady_clock::time_point m_lastUpdateTime{};
 +    std::chrono::steady_clock::time_point m_lastRenderTime{};
 +    bool                                  m_hasLastUpdate      = false;
