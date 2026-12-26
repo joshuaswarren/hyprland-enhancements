@@ -1,13 +1,13 @@
-diff --git i/src/animation/AnimationManager.cpp w/src/animation/AnimationManager.cpp
-index 7742d2f..fa78bdd 100644
---- i/src/animation/AnimationManager.cpp
-+++ w/src/animation/AnimationManager.cpp
-@@ -101,8 +101,10 @@ static void damageWindowForPolicies(PHLWINDOW pWindow, bool entire, bool border,
+diff --git a/src/animation/AnimationManager.cpp b/src/animation/AnimationManager.cpp
+index 321c074..9fbc91c 100644
+--- a/src/animation/AnimationManager.cpp
++++ b/src/animation/AnimationManager.cpp
+@@ -92,8 +92,10 @@ static void damageWindowForPolicies(PHLWINDOW pWindow, bool entire, const std::v
  }
  
  static void preDamageWorkspace(PHLWORKSPACE pWorkspace, PHLMONITOR pMonitor) {
 -    // don't damage the whole monitor on workspace change, unless it's a special workspace, because dim/blur etc
--    if (pWorkspace->m_isSpecialWorkspace)
+-    if (pWorkspace->type() == Workspace::eWorkspaceType::SPECIAL)
 +    // Always damage the whole monitor when a workspace animates because the
 +    // entire desktop below the top bar (including wallpaper & bottom layers)
 +    // slides with workspace renderOffset.
@@ -15,22 +15,22 @@ index 7742d2f..fa78bdd 100644
          g_pHyprRenderer->damageMonitor(pMonitor);
  
      // TODO: just make this into a damn callback already vax...
-@@ -316,6 +318,9 @@ void CHyprAnimationManager::tick() {
-             damageWindowForPolicies(owner.window, owner.entire, owner.border, owner.shadow, owner.glow);
+@@ -311,6 +313,9 @@ void CHyprAnimationManager::tick() {
+             damageWindowForPolicies(owner.window, owner.entire, owner.decorations);
          else if (owner.workspace) {
              if (owner.entire) {
 +                if (owner.monitor)
 +                    g_pHyprRenderer->damageMonitor(owner.monitor);
 +
                  for (auto const& w : Desktop::windowState()->windows()) {
-                     if (!validMapped(w) || w->m_workspace != owner.workspace || w->m_pinned)
+                     if (!validMapped(w) || w->m_workspace != owner.workspace || (w->m_state & Desktop::View::WINDOW_STATE_PINNED))
                          continue;
-diff --git i/src/layout/algorithm/tiled/scrolling/ScrollTapeController.cpp w/src/layout/algorithm/tiled/scrolling/ScrollTapeController.cpp
-index cd07057..1035c53 100644
---- i/src/layout/algorithm/tiled/scrolling/ScrollTapeController.cpp
-+++ w/src/layout/algorithm/tiled/scrolling/ScrollTapeController.cpp
-@@ -54,6 +54,14 @@ void CScrollTapeController::adjustOffset(double delta) {
-     m_offset += delta;
+diff --git a/src/layout/algorithm/tiled/scrolling/ScrollTapeController.cpp b/src/layout/algorithm/tiled/scrolling/ScrollTapeController.cpp
+index 36ca95c..0a2be27 100644
+--- a/src/layout/algorithm/tiled/scrolling/ScrollTapeController.cpp
++++ b/src/layout/algorithm/tiled/scrolling/ScrollTapeController.cpp
+@@ -54,6 +54,14 @@ double CScrollTapeController::getOffset() const {
+     return m_offset;
  }
  
 +void CScrollTapeController::setGestureActive(bool active) {
@@ -55,14 +55,14 @@ index cd07057..1035c53 100644
          return m_offset;
  
      // if the content fits in viewport, center it
-diff --git i/src/layout/algorithm/tiled/scrolling/ScrollTapeController.hpp w/src/layout/algorithm/tiled/scrolling/ScrollTapeController.hpp
-index 96ef23f..c66bdc2 100644
---- i/src/layout/algorithm/tiled/scrolling/ScrollTapeController.hpp
-+++ w/src/layout/algorithm/tiled/scrolling/ScrollTapeController.hpp
+diff --git a/src/layout/algorithm/tiled/scrolling/ScrollTapeController.hpp b/src/layout/algorithm/tiled/scrolling/ScrollTapeController.hpp
+index 6b4b35f..8b0ff90 100644
+--- a/src/layout/algorithm/tiled/scrolling/ScrollTapeController.hpp
++++ b/src/layout/algorithm/tiled/scrolling/ScrollTapeController.hpp
 @@ -55,6 +55,8 @@ namespace Layout::Tiled {
          void                     setOffset(double offset);
-         double                   getOffset() const;
          void                     adjustOffset(double delta);
+         double                   getOffset() const;
 +        void                     setGestureActive(bool active);
 +        bool                     isGestureActive() const;
          struct SScrollInhibitor& getScrollInhibitor();
@@ -81,11 +81,11 @@ index 96ef23f..c66bdc2 100644
          struct SScrollInhibitor m_scrollInhibitor; // for inhibiting scrolling (prevents the viewport from moving)
  
          double                  getPrimary(const Vector2D& v) const;
-diff --git i/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.cpp w/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.cpp
-index 4aa1185..e07dadf 100644
---- i/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.cpp
-+++ w/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.cpp
-@@ -430,7 +430,7 @@ SP<SColumnData> SScrollingData::atCenter() {
+diff --git a/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.cpp b/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.cpp
+index 16fb15e..8daaa0b 100644
+--- a/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.cpp
++++ b/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.cpp
+@@ -434,7 +434,7 @@ SP<SColumnData> SScrollingData::atCenter() {
      return nullptr;
  }
  
@@ -94,17 +94,17 @@ index 4aa1185..e07dadf 100644
      if (!algorithm->m_parent || !algorithm->m_parent->space() || !algorithm->m_parent->space()->workspace() || !algorithm->m_parent->space()->workspace()->m_monitor)
          return;
  
-@@ -551,7 +551,8 @@ void SScrollingData::recalculate(bool forceInstant) {
+@@ -554,7 +554,8 @@ void SScrollingData::recalculate(bool forceInstant) {
                  if (targetIsCoveringFullscreen)
                      Fullscreen::controller()->m_windowPosSettingQueued = true;
                  // must set pos of the highest level target (i.e. if target a part of a group, must set that group's pos which will set the pos of all member targets)
 -                TDATA->target->setPositionGlobal(targetBoxWithGaps(TDATA->layoutBox, i, j, COL_HAS_FS_TARGET && TARGET_FS_MODE == Fullscreen::FSMODE_FULLSCREEN));
 +                const uint8_t targetFlags = skipClientConfigure ? TARGET_UPDATE_NO_CLIENT_CONFIGURE : TARGET_UPDATE_NONE;
 +                TDATA->target->setPositionGlobal(targetBoxWithGaps(TDATA->layoutBox, i, j, COL_HAS_FS_TARGET && TARGET_FS_MODE == Fullscreen::FSMODE_FULLSCREEN), targetFlags);
+                 Fullscreen::controller()->m_windowPosSettingQueued = false;
              }
  
-             if (forceInstant && TDATA->target)
-@@ -1715,6 +1716,47 @@ void CScrollingAlgorithm::moveTapeNormalized(double delta) {
+@@ -1725,6 +1726,47 @@ void CScrollingAlgorithm::moveTapeNormalized(double delta) {
      moveTape(delta * primary);
  }
  
@@ -152,10 +152,10 @@ index 4aa1185..e07dadf 100644
  void CScrollingAlgorithm::snapToGrid() {
      snapToProjectedOffset(normalizedTapeOffset());
  }
-diff --git i/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.hpp w/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.hpp
+diff --git a/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.hpp b/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.hpp
 index 98a43be..0b79b0c 100644
---- i/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.hpp
-+++ w/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.hpp
+--- a/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.hpp
++++ b/src/layout/algorithm/tiled/scrolling/ScrollingAlgorithm.hpp
 @@ -82,7 +82,7 @@ namespace Layout::Tiled {
          void                         fitCol(SP<SColumnData> c);
          void                         centerOrFitCol(SP<SColumnData> c);
@@ -175,53 +175,45 @@ index 98a43be..0b79b0c 100644
          void                                       snapToGrid();
          SP<SColumnData>                            snapToProjectedOffset(double projectedNormalizedOffset);
          void                                       focusColumn(SP<SColumnData> column);
-diff --git i/src/layout/target/WindowTarget.cpp w/src/layout/target/WindowTarget.cpp
-index 461ce09..4f7a007 100644
---- i/src/layout/target/WindowTarget.cpp
-+++ w/src/layout/target/WindowTarget.cpp
-@@ -241,12 +241,24 @@ void CWindowTarget::updatePos(uint8_t flags) {
-         static auto PSCALEFACTOR = CConfigValue<Config::FLOAT>("dwindle:special_scale_factor");
- 
-         CBox        wb = {calcPos + (calcSize - calcSize * *PSCALEFACTOR) / 2.f, calcSize * *PSCALEFACTOR};
--        wb.round(); // avoid rounding mess
-+        if (CONFIGURECLIENT)
-+            wb.round(); // avoid rounding mess
-+        else {
-+            wb.w = std::round(wb.w);
-+            wb.h = std::round(wb.h);
-+        }
- 
-         m_window->setBox(wb);
-     } else {
-         CBox wb = {calcPos, calcSize};
--        wb.round(); // avoid rounding mess
-+        if (CONFIGURECLIENT)
-+            wb.round(); // avoid rounding mess
-+        else {
-+            // Preserve sub-pixel position precision during live 240Hz trackpad drags
-+            // so slow gestures glide smoothly instead of stepping by whole logical pixels.
-+            wb.w = std::round(wb.w);
-+            wb.h = std::round(wb.h);
-+        }
- 
-         m_window->setBox(wb);
+diff --git a/src/layout/target/WindowTarget.cpp b/src/layout/target/WindowTarget.cpp
+index f987135..b5157b4 100644
+--- a/src/layout/target/WindowTarget.cpp
++++ b/src/layout/target/WindowTarget.cpp
+@@ -248,7 +248,15 @@ void CWindowTarget::updatePos(uint8_t flags) {
      }
-diff --git i/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp w/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
-index f58c186..cb180c0 100644
---- i/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
-+++ w/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
+ 
+     CBox wb = {calcPos, calcSize};
+-    wb.round(); // avoid rounding mess
++
++    if (CONFIGURECLIENT)
++        wb.round(); // avoid rounding mess
++    else {
++        // Preserve sub-pixel position precision during live 240Hz trackpad drags
++        // so slow gestures glide smoothly instead of stepping by whole logical pixels.
++        wb.w = std::round(wb.w);
++        wb.h = std::round(wb.h);
++    }
+ 
+     m_window->setBox(wb);
+ 
+diff --git a/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp b/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
+index b1960c8..2fbcb7e 100644
+--- a/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
++++ b/src/managers/input/UnifiedWorkspaceSwipeGesture.cpp
 @@ -1,6 +1,7 @@
  #include "UnifiedWorkspaceSwipeGesture.hpp"
  
  #include "../../Compositor.hpp"
 +#include "../../event/EventBus.hpp"
  #include "../../state/WorkspaceState.hpp"
+ #include "../../state/workspace/Resolver.hpp"
  #include "../../desktop/state/FocusState.hpp"
- #include "../../render/Renderer.hpp"
-@@ -9,10 +10,76 @@
+@@ -10,363 +11,382 @@
  #include "../../layout/algorithm/Algorithm.hpp"
  #include "../../managers/fullscreen/FullscreenController.hpp"
  
+-static bool sameWorkspaceIdentity(const State::Workspace::STarget& target, const PHLWORKSPACE& workspace) {
+-    return workspace && target.id && *target.id == workspace->id() && target.type == workspace->type() && target.address == workspace->addressableName();
 +#include <algorithm>
 +#include <cmath>
 +
@@ -240,29 +232,153 @@ index f58c186..cb180c0 100644
 +static double wsSmoothstep(double edge0, double edge1, double x) {
 +    const double t = std::clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0);
 +    return t * t * (3.0 - 2.0 * t);
-+}
-+
-+CUnifiedWorkspaceSwipeGesture::~CUnifiedWorkspaceSwipeGesture() {
-+    m_renderPreListener.reset();
-+}
-+
- bool CUnifiedWorkspaceSwipeGesture::isGestureInProgress() {
-     return !!m_workspaceBegin;
  }
  
+-bool CUnifiedWorkspaceSwipeGesture::isGestureInProgress() {
+-    return !!m_workspaceBegin;
+-}
+-
+-uint64_t CUnifiedWorkspaceSwipeGesture::sessionID() const {
+-    return m_sessionID;
+-}
+-
+-bool CUnifiedWorkspaceSwipeGesture::validOrigin() const {
+-    const auto MONITOR = m_monitor.lock();
+-    return MONITOR && MONITOR->m_enabled && m_workspaceBegin && m_workspaceBegin->m_monitor == MONITOR && MONITOR->m_activeWorkspace == m_workspaceBegin;
+-}
+-
+-void CUnifiedWorkspaceSwipeGesture::resetListeners() {
+-    m_listeners.monitorDisconnect.reset();
+-    m_listeners.monitorDestroy.reset();
+-    m_listeners.workspaceMonitorChanged.reset();
+-    m_listeners.workspaceActiveChanged.reset();
+-}
+-
+-CUnifiedWorkspaceSwipeGesture::SParticipant& CUnifiedWorkspaceSwipeGesture::acquire(PHLWORKSPACE workspace) {
+-    const auto IT = std::ranges::find_if(m_participants, [&workspace](const auto& participant) { return participant.workspace == workspace; });
+-    if (IT != m_participants.end()) {
+-        workspace->m_forceRendering = true;
+-        return *IT;
+-    }
+-
+-    auto& participant           = m_participants.emplace_back(SParticipant{
+-        .workspace = workspace,
+-        .offset    = workspace->m_renderOffset->goal(),
+-        .alpha     = workspace->m_alpha->goal(),
+-        .forced    = workspace->m_forceRendering,
+-    });
+-    workspace->m_forceRendering = true;
+-    return participant;
++// v0.57.2: neighbors are resolved targets on the gesture monitor
++static State::Workspace::STarget neighborTarget(const std::string& spec, PHLMONITOR mon) {
++    return State::Workspace::resolver()->getWorkspaceTargetFromString(spec, mon);
+ }
+ 
+-void CUnifiedWorkspaceSwipeGesture::setPreviewOffset(PHLWORKSPACE workspace, const Vector2D& offset) {
+-    acquire(workspace).previewOffset = offset;
+-    workspace->m_renderOffset->setValueAndWarp(offset);
++static PHLWORKSPACE findTarget(const State::Workspace::STarget& t) {
++    return State::Workspace::state()->find(t);
+ }
+ 
+-void CUnifiedWorkspaceSwipeGesture::setPreviewAlpha(PHLWORKSPACE workspace, float alpha) {
+-    acquire(workspace).previewAlpha = alpha;
+-    workspace->m_alpha->setValueAndWarp(alpha);
++CUnifiedWorkspaceSwipeGesture::~CUnifiedWorkspaceSwipeGesture() {
++    m_renderPreListener.reset();
+ }
+ 
+-void CUnifiedWorkspaceSwipeGesture::restore(const SParticipant& participant) {
+-    const auto WORKSPACE = participant.workspace.lock();
+-    const auto MONITOR   = WORKSPACE ? WORKSPACE->m_monitor.lock() : nullptr;
+-    if (!WORKSPACE || !MONITOR)
+-        return;
+-    if (WORKSPACE != m_workspaceBegin && (WORKSPACE->visible() || MONITOR->m_activeWorkspace == WORKSPACE))
+-        return; // An activated neighbor must not regain its hidden preview baseline.
+-
+-    // Placement may move an untouched preview or replace it with a new animation.
+-    // Restore only properties that still belong to this gesture, independently.
+-    const bool OFFSET = participant.previewOffset && !WORKSPACE->m_renderOffset->isBeingAnimated() && WORKSPACE->m_renderOffset->value() == *participant.previewOffset &&
+-        WORKSPACE->m_renderOffset->goal() == *participant.previewOffset;
+-    const bool ALPHA = participant.previewAlpha && !WORKSPACE->m_alpha->isBeingAnimated() && WORKSPACE->m_alpha->value() == *participant.previewAlpha &&
+-        WORKSPACE->m_alpha->goal() == *participant.previewAlpha;
+-    if (!OFFSET && !ALPHA)
+-        return;
+-
+-    if (const auto ORIGINAL = m_monitor.lock(); ORIGINAL && ORIGINAL != MONITOR)
+-        g_pHyprRenderer->damageMonitor(ORIGINAL);
+-    g_pHyprRenderer->damageMonitor(MONITOR);
+-    if (OFFSET)
+-        WORKSPACE->m_renderOffset->setValueAndWarp(participant.offset);
+-    if (ALPHA)
+-        WORKSPACE->m_alpha->setValueAndWarp(participant.alpha);
+-    WORKSPACE->updateWindowDecos();
+-}
+-
+-void CUnifiedWorkspaceSwipeGesture::release(PHLWORKSPACE workspace) {
+-    if (!workspace)
+-        return;
+-
+-    const auto IT = std::ranges::find_if(m_participants, [&workspace](const auto& participant) { return participant.workspace == workspace; });
+-    if (IT == m_participants.end())
+-        return;
+-
+-    restore(*IT);
+-    workspace->m_forceRendering = IT->forced;
+-    m_participants.erase(IT);
+-}
+-
+-void CUnifiedWorkspaceSwipeGesture::finishParticipants(PHLWORKSPACE animatedNeighbor) {
+-    for (const auto& participant : m_participants) {
+-        const auto WORKSPACE = participant.workspace.lock();
+-        if (!WORKSPACE)
+-            continue;
+-        if (WORKSPACE != m_workspaceBegin && WORKSPACE != animatedNeighbor)
+-            restore(participant);
+-        WORKSPACE->m_forceRendering = participant.forced;
+-    }
+-    m_participants.clear();
++bool CUnifiedWorkspaceSwipeGesture::isGestureInProgress() {
++    return !!m_workspaceBegin;
+ }
+ 
+-void CUnifiedWorkspaceSwipeGesture::releaseOtherParticipants(PHLWORKSPACE workspace) {
+-    std::erase_if(m_participants, [this, &workspace](const auto& participant) {
+-        const auto WORKSPACE = participant.workspace.lock();
+-        if (!WORKSPACE)
+-            return true;
+-        if (WORKSPACE == m_workspaceBegin || WORKSPACE == workspace)
+-            return false;
+-
+-        restore(participant);
+-        WORKSPACE->m_forceRendering = participant.forced;
 +bool CUnifiedWorkspaceSwipeGesture::isBouncingWorkspace(PHLWORKSPACE ws) const {
 +    if (!ws)
 +        return false;
 +    if (m_workspaceBegin && m_workspaceBegin == ws && m_isRubberbanding)
-+        return true;
+         return true;
+-    });
 +    const auto bouncing = m_bouncingWorkspace.lock();
 +    return bouncing && bouncing == ws && bouncing->m_renderOffset->isBeingAnimated();
-+}
-+
+ }
+ 
+-void CUnifiedWorkspaceSwipeGesture::restoreLayers() {
+-    const auto MONITOR = m_monitor.lock();
+-    if (!MONITOR || !MONITOR->m_activeWorkspace)
+-        return;
+-
+-    const auto WORKSPACE = MONITOR->m_activeWorkspace;
+-    const auto FSWINDOW  = Fullscreen::controller()->getFullscreenWindow(WORKSPACE);
+-    const auto MODE      = FSWINDOW ? Fullscreen::controller()->getFullscreenModes(FSWINDOW).internal : Fullscreen::FSMODE_NONE;
+-    const auto SPACE     = WORKSPACE->space();
+-    const bool HIDE      = MODE == Fullscreen::FSMODE_FULLSCREEN &&
+-        (!FSWINDOW || !Fullscreen::controller()->layoutManagedFS(FSWINDOW) || (SPACE && SPACE->algorithm() && Fullscreen::controller()->hasFullscreen(WORKSPACE, true)));
 +std::optional<Vector2D> CUnifiedWorkspaceSwipeGesture::virtualNeighborOffset(PHLWORKSPACE ws, PHLMONITOR pMonitor) const {
 +    if (!ws || !pMonitor)
 +        return std::nullopt;
-+
+ 
+-    for (const auto& ls : MONITOR->m_layerSurfaceLayers[2]) {
+-        *ls->alpha()[Desktop::View::LS_ALPHA_FADE] = HIDE ? 0.F : 1.F;
 +    int dir = 0;
 +    if (m_workspaceBegin && m_workspaceBegin == ws) {
 +        if (!m_hasVirtualNeighbor || m_isRubberbanding)
@@ -273,16 +389,40 @@ index f58c186..cb180c0 100644
 +        if (!virtWs || virtWs != ws || !virtWs->m_renderOffset->isBeingAnimated() || m_virtualNeighborDir == 0)
 +            return std::nullopt;
 +        dir = m_virtualNeighborDir;
-+    }
-+
+     }
+-}
+ 
+-void CUnifiedWorkspaceSwipeGesture::reset() {
+-    resetListeners();
+-    m_workspaceBegin.reset();
+-    m_monitor.reset();
+-    m_delta            = 0;
+-    m_initialDirection = 0;
+-    m_avgSpeed         = 0;
+-    m_speedPoints      = 0;
+-    m_sessionID        = 0;
+-}
 +    if (dir == 0)
 +        return std::nullopt;
-+
+ 
+-void CUnifiedWorkspaceSwipeGesture::cancel() {
+-    resetListeners();
+-    for (const auto& participant : m_participants) {
+-        restore(participant);
+-        if (const auto WORKSPACE = participant.workspace.lock())
+-            WORKSPACE->m_forceRendering = participant.forced;
+-    }
+-    m_participants.clear();
+-    restoreLayers();
+-    reset();
+-}
 +    static auto    PWORKSPACEGAP = CConfigValue<Config::INTEGER>("general:gaps_workspaces");
 +    const auto     ANIMSTYLE     = ws->m_renderOffset->getStyle();
 +    const bool     VERTANIMS     = ANIMSTYLE == "slidevert" || ANIMSTYLE.starts_with("slidefadevert");
 +    const Vector2D baseOff       = ws->m_renderOffset->value();
-+
+ 
+-void CUnifiedWorkspaceSwipeGesture::begin() {
+-    begin(Desktop::focusState()->monitor());
 +    if (VERTANIMS) {
 +        const double step = pMonitor->m_size.y + *PWORKSPACEGAP;
 +        return Vector2D{baseOff.x, baseOff.y + (dir > 0 ? step : -step)};
@@ -290,24 +430,43 @@ index f58c186..cb180c0 100644
 +        const double step = pMonitor->m_size.x + *PWORKSPACEGAP;
 +        return Vector2D{baseOff.x + (dir > 0 ? step : -step), baseOff.y};
 +    }
-+}
-+
- void CUnifiedWorkspaceSwipeGesture::begin() {
-     if (isGestureInProgress())
-         return;
-@@ -21,11 +88,24 @@ void CUnifiedWorkspaceSwipeGesture::begin() {
+ }
  
-     Log::logger->log(Log::DEBUG, "CUnifiedWorkspaceSwipeGesture::begin: Starting a swipe from {}", PWORKSPACE->m_name);
+ bool CUnifiedWorkspaceSwipeGesture::begin(PHLMONITOR monitor) {
+-    if (isGestureInProgress())
+-        return false;
+-
+-    const auto MONITOR = monitor;
+-    if (!MONITOR || !MONITOR->m_enabled || !MONITOR->m_activeWorkspace)
++    if (isGestureInProgress() || !monitor || !monitor->m_enabled || !monitor->m_activeWorkspace)
+         return false;
  
--    m_workspaceBegin = PWORKSPACE;
--    m_delta          = 0;
--    m_monitor        = Desktop::focusState()->monitor();
--    m_avgSpeed       = 0;
--    m_speedPoints    = 0;
+-    const auto PWORKSPACE = MONITOR->m_activeWorkspace;
++    m_sessionSerial++;
++    const auto PWORKSPACE = monitor->m_activeWorkspace;
+ 
+     LOG(Log::DEBUG, "CUnifiedWorkspaceSwipeGesture::begin: Starting a swipe from {}", PWORKSPACE->displayName());
+ 
+-    m_workspaceBegin   = PWORKSPACE;
+-    m_delta            = 0;
+-    m_monitor          = MONITOR;
+-    m_avgSpeed         = 0;
+-    m_speedPoints      = 0;
+-    m_initialDirection = 0;
+-    m_sessionID        = ++m_sessionSerial;
+-
+-    const auto VALIDATE = [this] {
+-        if (!validOrigin())
+-            cancel();
+-    };
+-    m_listeners.monitorDisconnect       = MONITOR->m_events.disconnect.listen([this] { cancel(); });
+-    m_listeners.monitorDestroy          = MONITOR->m_events.destroy.listen([this] { cancel(); });
+-    m_listeners.workspaceMonitorChanged = PWORKSPACE->m_events.monitorChanged.listen(VALIDATE);
+-    m_listeners.workspaceActiveChanged  = PWORKSPACE->m_events.activeChanged.listen(VALIDATE);
 +    m_workspaceBegin     = PWORKSPACE;
 +    m_delta              = 0;
 +    m_displayedDelta     = 0;
-+    m_monitor            = Desktop::focusState()->monitor();
++    m_monitor            = monitor;
 +    m_avgSpeed           = 0;
 +    m_speedPoints        = 0;
 +    m_initialDirection   = 0;
@@ -325,8 +484,14 @@ index f58c186..cb180c0 100644
  
      const auto FSWINDOW         = Fullscreen::controller()->getFullscreenWindow(PWORKSPACE);
      const auto INTERNAL_FS_MODE = FSWINDOW ? Fullscreen::controller()->getFullscreenModes(FSWINDOW).internal : Fullscreen::FSMODE_NONE;
-@@ -37,145 +117,249 @@ void CUnifiedWorkspaceSwipeGesture::begin() {
+ 
+     if (INTERNAL_FS_MODE == Fullscreen::FSMODE_FULLSCREEN) {
+-        for (auto const& ls : MONITOR->m_layerSurfaceLayers[2]) {
++        for (auto const& ls : monitor->m_layerSurfaceLayers[2]) {
+             *ls->alpha()[Desktop::View::LS_ALPHA_FADE] = 1.F;
+         }
      }
+     return true;
  }
  
 -void CUnifiedWorkspaceSwipeGesture::update(double delta) {
@@ -334,6 +499,24 @@ index f58c186..cb180c0 100644
 +void CUnifiedWorkspaceSwipeGesture::onRenderPre(PHLMONITOR pMonitor) {
 +    if (!isGestureInProgress() || !m_monitor || m_monitor.lock() != pMonitor)
          return;
+-    if (!validOrigin()) {
+-        cancel();
++
++    const auto NOW = std::chrono::steady_clock::now();
++    double     dt  = 1.0 / std::max(1.0, static_cast<double>(pMonitor->m_refreshRate));
++    if (m_hasLastRenderTime)
++        dt = std::clamp(std::chrono::duration<double>(NOW - m_lastRenderTime).count(), 0.001, 0.050);
++    m_lastRenderTime    = NOW;
++    m_hasLastRenderTime = true;
++
++    const double err = m_delta - m_displayedDelta;
++    if (std::abs(err) <= WORKSPACE_SWIPE_SETTLE_DELTA) {
++        if (m_displayedDelta != m_delta) {
++            m_displayedDelta = m_delta;
++            applyVisualDelta(m_displayedDelta);
++        }
+         return;
+     }
  
 -    static auto  PSWIPEDIST             = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_distance");
 -    static auto  PSWIPENEW              = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_create_new");
@@ -342,13 +525,7 @@ index f58c186..cb180c0 100644
 -    static auto  PSWIPEFOREVER          = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_forever");
 -    static auto  PSWIPEUSER             = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_use_r");
 -    static auto  PWORKSPACEGAP          = CConfigValue<Config::INTEGER>("general:gaps_workspaces");
-+    const auto NOW = std::chrono::steady_clock::now();
-+    double     dt  = 1.0 / std::max(1.0, static_cast<double>(pMonitor->m_refreshRate));
-+    if (m_hasLastRenderTime)
-+        dt = std::clamp(std::chrono::duration<double>(NOW - m_lastRenderTime).count(), 0.001, 0.050);
-+    m_lastRenderTime    = NOW;
-+    m_hasLastRenderTime = true;
- 
+-
 -    const auto   SWIPEDISTANCE = std::clamp(*PSWIPEDIST, sc<int64_t>(1LL), sc<int64_t>(UINT32_MAX));
 -    const auto   XDISTANCE     = m_monitor->m_size.x + *PWORKSPACEGAP;
 -    const auto   YDISTANCE     = m_monitor->m_size.y + *PWORKSPACEGAP;
@@ -359,21 +536,6 @@ index f58c186..cb180c0 100644
 -
 -    m_avgSpeed = (m_avgSpeed * m_speedPoints + abs(d)) / (m_speedPoints + 1);
 -    m_speedPoints++;
--
--    auto workspaceIDLeft  = getWorkspaceIDNameFromString((*PSWIPEUSER ? "r-1" : "m-1")).id;
--    auto workspaceIDRight = getWorkspaceIDNameFromString((*PSWIPEUSER ? "r+1" : "m+1")).id;
--
--    if ((workspaceIDLeft == WORKSPACE_INVALID || workspaceIDRight == WORKSPACE_INVALID || workspaceIDLeft == m_workspaceBegin->m_id) && !*PSWIPENEW) {
--        m_workspaceBegin = nullptr; // invalidate the swipe
-+    const double err = m_delta - m_displayedDelta;
-+    if (std::abs(err) <= WORKSPACE_SWIPE_SETTLE_DELTA) {
-+        if (m_displayedDelta != m_delta) {
-+            m_displayedDelta = m_delta;
-+            applyVisualDelta(m_displayedDelta);
-+        }
-         return;
-     }
- 
 +    const double sinceInputSec = m_hasLastUpdate ? std::chrono::duration<double>(NOW - m_lastUpdateTime).count() : 0.0;
 +    const double speedDecay    = sinceInputSec > 0.025 ? std::exp(-(sinceInputSec - 0.025) / 0.035) : 1.0;
 +    const double effSpeed      = std::abs(m_velocity) * speedDecay;
@@ -385,63 +547,77 @@ index f58c186..cb180c0 100644
 +    m_displayedDelta += err * alpha;
 +    if (std::abs(m_delta - m_displayedDelta) <= WORKSPACE_SWIPE_SETTLE_DELTA)
 +        m_displayedDelta = m_delta;
-+
+ 
+-    auto workspaceLeft  = State::Workspace::resolver()->getWorkspaceTargetFromString((*PSWIPEUSER ? "r-1" : "m-1"), m_monitor.lock());
+-    auto workspaceRight = State::Workspace::resolver()->getWorkspaceTargetFromString((*PSWIPEUSER ? "r+1" : "m+1"), m_monitor.lock());
 +    applyVisualDelta(m_displayedDelta);
 +
 +    if (std::abs(m_delta - m_displayedDelta) > WORKSPACE_SWIPE_SETTLE_DELTA)
 +        g_pHyprRenderer->damageMonitor(pMonitor);
 +}
-+
+ 
+-    if (!workspaceLeft.valid() || !workspaceRight.valid() || (sameWorkspaceIdentity(workspaceLeft, m_workspaceBegin) && !*PSWIPENEW)) {
+-        cancel();
 +void CUnifiedWorkspaceSwipeGesture::applyVisualDelta(double effDelta) {
 +    if (!isGestureInProgress() || !m_monitor)
-+        return;
-+
+         return;
+-    }
+ 
+-    acquire(m_workspaceBegin);
 +    static auto PSWIPEDIST    = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_distance");
 +    static auto PSWIPENEW     = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_create_new");
 +    static auto PSWIPEUSER    = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_use_r");
 +    static auto PWORKSPACEGAP = CConfigValue<Config::INTEGER>("general:gaps_workspaces");
-+
+ 
+-    m_delta = std::clamp(m_delta, sc<double>(-SWIPEDISTANCE), sc<double>(SWIPEDISTANCE));
 +    const auto  PMON          = m_monitor.lock();
 +    const auto  SWIPEDISTANCE = std::clamp(*PSWIPEDIST, sc<int64_t>(1LL), sc<int64_t>(UINT32_MAX));
 +    const auto  XDISTANCE     = PMON->m_size.x + *PWORKSPACEGAP;
 +    const auto  YDISTANCE     = PMON->m_size.y + *PWORKSPACEGAP;
 +    const auto  ANIMSTYLE     = m_workspaceBegin->m_renderOffset->getStyle();
 +    const bool  VERTANIMS     = ANIMSTYLE == "slidevert" || ANIMSTYLE.starts_with("slidefadevert");
-+
-+    auto        workspaceIDLeft  = getWorkspaceIDNameFromString((*PSWIPEUSER ? "r-1" : "m-1")).id;
-+    auto        workspaceIDRight = getWorkspaceIDNameFromString((*PSWIPEUSER ? "r+1" : "m+1")).id;
-+
-     m_workspaceBegin->m_forceRendering = true;
  
--    m_delta = std::clamp(m_delta, sc<double>(-SWIPEDISTANCE), sc<double>(SWIPEDISTANCE));
-+    const bool HAS_LEFT_NEIGHBOR  = (workspaceIDLeft != WORKSPACE_INVALID) && (workspaceIDLeft < m_workspaceBegin->m_id);
-+    const bool HAS_RIGHT_NEIGHBOR = (workspaceIDRight != WORKSPACE_INVALID) && (workspaceIDRight > m_workspaceBegin->m_id);
-+    const bool CAN_CREATE_RIGHT   = (*PSWIPENEW != 0) && (m_workspaceBegin->getWindowCount() > 0);
- 
--    if ((m_workspaceBegin->m_id == workspaceIDLeft && *PSWIPENEW && (m_delta < 0)) ||
--        (m_delta > 0 && m_workspaceBegin->getWindowCount() == 0 && workspaceIDRight <= m_workspaceBegin->m_id) || (m_delta < 0 && m_workspaceBegin->m_id <= workspaceIDLeft)) {
-+    const bool AT_LEFT_EDGE  = (effDelta < 0.0) && !HAS_LEFT_NEIGHBOR;
-+    const bool AT_RIGHT_EDGE = (effDelta > 0.0) && !HAS_RIGHT_NEIGHBOR && !CAN_CREATE_RIGHT;
+-    const auto BEGIN_ID = m_workspaceBegin->numberedID();
+-    const auto LEFT_ID  = std::get_if<Workspace::SWorkspaceNumberedID>(&*workspaceLeft.id);
+-    const auto RIGHT_ID = std::get_if<Workspace::SWorkspaceNumberedID>(&*workspaceRight.id);
+-    if ((sameWorkspaceIdentity(workspaceLeft, m_workspaceBegin) && *PSWIPENEW && (m_delta < 0)) ||
+-        (m_delta > 0 && m_workspaceBegin->getWindowCount() == 0 && BEGIN_ID && RIGHT_ID && RIGHT_ID->value <= *BEGIN_ID) ||
+-        (m_delta < 0 && BEGIN_ID && LEFT_ID && *BEGIN_ID <= LEFT_ID->value)) {
++    const auto  targetLeft  = neighborTarget((*PSWIPEUSER ? "r-1" : "m-1"), PMON);
++    const auto  targetRight = neighborTarget((*PSWIPEUSER ? "r+1" : "m+1"), PMON);
++    auto        PWORKSPACE_TL = targetLeft.valid() ? findTarget(targetLeft) : nullptr;
++    auto        PWORKSPACE_TR = targetRight.valid() ? findTarget(targetRight) : nullptr;
  
 -        m_delta = 0;
+-        releaseOtherParticipants(nullptr);
 -        g_pHyprRenderer->damageMonitor(m_monitor.lock());
--        m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(0.0, 0.0));
+-        setPreviewOffset(m_workspaceBegin, Vector2D(0.0, 0.0));
+-        return;
+-    }
++    m_workspaceBegin->m_forceRendering = true;
+ 
+-    if (*PSWIPEDIRLOCK) {
+-        if (m_initialDirection != 0 && m_initialDirection != (m_delta < 0 ? -1 : 1))
+-            m_delta = 0;
+-        else if (m_initialDirection == 0 && abs(m_delta) > *PSWIPEDIRLOCKTHRESHOLD)
+-            m_initialDirection = m_delta < 0 ? -1 : 1;
++    const bool HAS_LEFT_NEIGHBOR  = !!PWORKSPACE_TL && PWORKSPACE_TL != m_workspaceBegin;
++    const bool HAS_RIGHT_NEIGHBOR = !!PWORKSPACE_TR && PWORKSPACE_TR != m_workspaceBegin;
++    const bool CAN_CREATE_RIGHT   = (*PSWIPENEW != 0) && (m_workspaceBegin->getWindowCount() > 0);
++
++    const bool AT_LEFT_EDGE  = (effDelta < 0.0) && !HAS_LEFT_NEIGHBOR;
++    const bool AT_RIGHT_EDGE = (effDelta > 0.0) && !HAS_RIGHT_NEIGHBOR && !CAN_CREATE_RIGHT;
++
 +    if (AT_LEFT_EDGE || AT_RIGHT_EDGE) {
 +        m_isRubberbanding    = true;
 +        m_hasVirtualNeighbor = false;
 +        m_virtualNeighborDir = 0;
 +
 +        // Ensure no stale neighbor workspace peeks in while bouncing off an edge
-+        if (workspaceIDLeft != m_workspaceBegin->m_id) {
-+            if (const auto PWL = State::workspaceState()->query().id(workspaceIDLeft).run()) {
-+                PWL->m_forceRendering = false;
-+                PWL->m_alpha->setValueAndWarp(0.f);
-+            }
-+        }
-+        if (workspaceIDRight != m_workspaceBegin->m_id) {
-+            if (const auto PWR = State::workspaceState()->query().id(workspaceIDRight).run()) {
-+                PWR->m_forceRendering = false;
-+                PWR->m_alpha->setValueAndWarp(0.f);
++        for (const auto& PW : {PWORKSPACE_TL, PWORKSPACE_TR}) {
++            if (PW && PW != m_workspaceBegin) {
++                PW->m_forceRendering = false;
++                PW->m_alpha->setValueAndWarp(0.f);
 +            }
 +        }
 +
@@ -454,23 +630,19 @@ index f58c186..cb180c0 100644
 +        m_workspaceBegin->m_renderOffset->setValueAndWarp(VERTANIMS ? Vector2D{0.0, rbOffset} : Vector2D{rbOffset, 0.0});
 +        g_pHyprRenderer->damageMonitor(PMON);
 +        m_workspaceBegin->updateWindowDecos();
-         return;
++        return;
      }
  
--    if (*PSWIPEDIRLOCK) {
--        if (m_initialDirection != 0 && m_initialDirection != (m_delta < 0 ? -1 : 1))
--            m_delta = 0;
--        else if (m_initialDirection == 0 && abs(m_delta) > *PSWIPEDIRLOCKTHRESHOLD)
--            m_initialDirection = m_delta < 0 ? -1 : 1;
--    }
+-    releaseOtherParticipants(State::Workspace::state()->find(m_delta < 0 ? workspaceLeft : workspaceRight));
 +    m_isRubberbanding = false;
 +    const double clampedDelta = std::clamp(effDelta, sc<double>(-SWIPEDISTANCE), sc<double>(SWIPEDISTANCE));
  
 -    if (m_delta < 0) {
+-        const auto PWORKSPACE = State::Workspace::state()->find(workspaceLeft);
 +    if (clampedDelta < 0.0) {
-         const auto PWORKSPACE = State::workspaceState()->query().id(workspaceIDLeft).run();
++        const auto PWORKSPACE = HAS_LEFT_NEIGHBOR ? PWORKSPACE_TL : nullptr;
  
--        if (workspaceIDLeft > m_workspaceBegin->m_id || !PWORKSPACE) {
+-        if ((BEGIN_ID && LEFT_ID && LEFT_ID->value > *BEGIN_ID) || !PWORKSPACE) {
 -            if (*PSWIPENEW) {
 -                g_pHyprRenderer->damageMonitor(m_monitor.lock());
 +        if (!PWORKSPACE) {
@@ -478,9 +650,9 @@ index f58c186..cb180c0 100644
 +            m_virtualNeighborDir = -1;
  
 -                if (VERTANIMS)
--                    m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(0.0, ((-m_delta) / SWIPEDISTANCE) * YDISTANCE));
+-                    setPreviewOffset(m_workspaceBegin, Vector2D(0.0, ((-m_delta) / SWIPEDISTANCE) * YDISTANCE));
 -                else
--                    m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(((-m_delta) / SWIPEDISTANCE) * XDISTANCE, 0.0));
+-                    setPreviewOffset(m_workspaceBegin, Vector2D(((-m_delta) / SWIPEDISTANCE) * XDISTANCE, 0.0));
 +            if (VERTANIMS)
 +                m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(0.0, ((-clampedDelta) / SWIPEDISTANCE) * YDISTANCE));
 +            else
@@ -495,40 +667,36 @@ index f58c186..cb180c0 100644
              return;
          }
  
+-        setPreviewAlpha(PWORKSPACE, 1.f);
 +        m_hasVirtualNeighbor = false;
 +        m_virtualNeighborDir = 0;
 +
-         PWORKSPACE->m_forceRendering = true;
-         PWORKSPACE->m_alpha->setValueAndWarp(1.f);
- 
-         if (workspaceIDLeft != workspaceIDRight && workspaceIDRight != m_workspaceBegin->m_id) {
--            const auto PWORKSPACER = State::workspaceState()->query().id(workspaceIDRight).run();
--
--            if (PWORKSPACER) {
-+            if (const auto PWORKSPACER = State::workspaceState()->query().id(workspaceIDRight).run()) {
-                 PWORKSPACER->m_forceRendering = false;
-                 PWORKSPACER->m_alpha->setValueAndWarp(0.f);
-             }
-         }
++        PWORKSPACE->m_forceRendering = true;
++        PWORKSPACE->m_alpha->setValueAndWarp(1.f);
++
++        if (PWORKSPACE_TR && PWORKSPACE_TR != PWORKSPACE && PWORKSPACE_TR != m_workspaceBegin) {
++            PWORKSPACE_TR->m_forceRendering = false;
++            PWORKSPACE_TR->m_alpha->setValueAndWarp(0.f);
++        }
  
          if (VERTANIMS) {
--            PWORKSPACE->m_renderOffset->setValueAndWarp(Vector2D(0.0, ((-m_delta) / SWIPEDISTANCE) * YDISTANCE - YDISTANCE));
--            m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(0.0, ((-m_delta) / SWIPEDISTANCE) * YDISTANCE));
+-            setPreviewOffset(PWORKSPACE, Vector2D(0.0, ((-m_delta) / SWIPEDISTANCE) * YDISTANCE - YDISTANCE));
+-            setPreviewOffset(m_workspaceBegin, Vector2D(0.0, ((-m_delta) / SWIPEDISTANCE) * YDISTANCE));
 +            PWORKSPACE->m_renderOffset->setValueAndWarp(Vector2D(0.0, ((-clampedDelta) / SWIPEDISTANCE) * YDISTANCE - YDISTANCE));
 +            m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(0.0, ((-clampedDelta) / SWIPEDISTANCE) * YDISTANCE));
          } else {
--            PWORKSPACE->m_renderOffset->setValueAndWarp(Vector2D(((-m_delta) / SWIPEDISTANCE) * XDISTANCE - XDISTANCE, 0.0));
--            m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(((-m_delta) / SWIPEDISTANCE) * XDISTANCE, 0.0));
+-            setPreviewOffset(PWORKSPACE, Vector2D(((-m_delta) / SWIPEDISTANCE) * XDISTANCE - XDISTANCE, 0.0));
+-            setPreviewOffset(m_workspaceBegin, Vector2D(((-m_delta) / SWIPEDISTANCE) * XDISTANCE, 0.0));
 +            PWORKSPACE->m_renderOffset->setValueAndWarp(Vector2D(((-clampedDelta) / SWIPEDISTANCE) * XDISTANCE - XDISTANCE, 0.0));
 +            m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(((-clampedDelta) / SWIPEDISTANCE) * XDISTANCE, 0.0));
          }
  
          PWORKSPACE->updateWindowDecos();
      } else {
--        const auto PWORKSPACE = State::workspaceState()->query().id(workspaceIDRight).run();
-+        const auto PWORKSPACE = HAS_RIGHT_NEIGHBOR ? State::workspaceState()->query().id(workspaceIDRight).run() : nullptr;
+-        const auto PWORKSPACE = State::Workspace::state()->find(workspaceRight);
++        const auto PWORKSPACE = HAS_RIGHT_NEIGHBOR ? PWORKSPACE_TR : nullptr;
  
--        if (workspaceIDRight < m_workspaceBegin->m_id || !PWORKSPACE) {
+-        if ((BEGIN_ID && RIGHT_ID && RIGHT_ID->value < *BEGIN_ID) || !PWORKSPACE) {
 -            if (*PSWIPENEW) {
 -                g_pHyprRenderer->damageMonitor(m_monitor.lock());
 +        if (!PWORKSPACE) {
@@ -537,9 +705,9 @@ index f58c186..cb180c0 100644
 +            m_virtualNeighborDir     = creatingRight ? 1 : 0;
  
 -                if (VERTANIMS)
--                    m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(0.0, ((-m_delta) / SWIPEDISTANCE) * YDISTANCE));
+-                    setPreviewOffset(m_workspaceBegin, Vector2D(0.0, ((-m_delta) / SWIPEDISTANCE) * YDISTANCE));
 -                else
--                    m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(((-m_delta) / SWIPEDISTANCE) * XDISTANCE, 0.0));
+-                    setPreviewOffset(m_workspaceBegin, Vector2D(((-m_delta) / SWIPEDISTANCE) * XDISTANCE, 0.0));
 +            if (VERTANIMS)
 +                m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(0.0, ((-clampedDelta) / SWIPEDISTANCE) * YDISTANCE));
 +            else
@@ -554,30 +722,26 @@ index f58c186..cb180c0 100644
              return;
          }
  
+-        setPreviewAlpha(PWORKSPACE, 1.f);
 +        m_hasVirtualNeighbor = false;
 +        m_virtualNeighborDir = 0;
 +
-         PWORKSPACE->m_forceRendering = true;
-         PWORKSPACE->m_alpha->setValueAndWarp(1.f);
- 
-         if (workspaceIDLeft != workspaceIDRight && workspaceIDLeft != m_workspaceBegin->m_id) {
--            const auto PWORKSPACEL = State::workspaceState()->query().id(workspaceIDLeft).run();
--
--            if (PWORKSPACEL) {
-+            if (const auto PWORKSPACEL = State::workspaceState()->query().id(workspaceIDLeft).run()) {
-                 PWORKSPACEL->m_forceRendering = false;
-                 PWORKSPACEL->m_alpha->setValueAndWarp(0.f);
-             }
-         }
++        PWORKSPACE->m_forceRendering = true;
++        PWORKSPACE->m_alpha->setValueAndWarp(1.f);
++
++        if (PWORKSPACE_TL && PWORKSPACE_TL != PWORKSPACE && PWORKSPACE_TL != m_workspaceBegin) {
++            PWORKSPACE_TL->m_forceRendering = false;
++            PWORKSPACE_TL->m_alpha->setValueAndWarp(0.f);
++        }
  
          if (VERTANIMS) {
--            PWORKSPACE->m_renderOffset->setValueAndWarp(Vector2D(0.0, ((-m_delta) / SWIPEDISTANCE) * YDISTANCE + YDISTANCE));
--            m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(0.0, ((-m_delta) / SWIPEDISTANCE) * YDISTANCE));
+-            setPreviewOffset(PWORKSPACE, Vector2D(0.0, ((-m_delta) / SWIPEDISTANCE) * YDISTANCE + YDISTANCE));
+-            setPreviewOffset(m_workspaceBegin, Vector2D(0.0, ((-m_delta) / SWIPEDISTANCE) * YDISTANCE));
 +            PWORKSPACE->m_renderOffset->setValueAndWarp(Vector2D(0.0, ((-clampedDelta) / SWIPEDISTANCE) * YDISTANCE + YDISTANCE));
 +            m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(0.0, ((-clampedDelta) / SWIPEDISTANCE) * YDISTANCE));
          } else {
--            PWORKSPACE->m_renderOffset->setValueAndWarp(Vector2D(((-m_delta) / SWIPEDISTANCE) * XDISTANCE + XDISTANCE, 0.0));
--            m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(((-m_delta) / SWIPEDISTANCE) * XDISTANCE, 0.0));
+-            setPreviewOffset(PWORKSPACE, Vector2D(((-m_delta) / SWIPEDISTANCE) * XDISTANCE + XDISTANCE, 0.0));
+-            setPreviewOffset(m_workspaceBegin, Vector2D(((-m_delta) / SWIPEDISTANCE) * XDISTANCE, 0.0));
 +            PWORKSPACE->m_renderOffset->setValueAndWarp(Vector2D(((-clampedDelta) / SWIPEDISTANCE) * XDISTANCE + XDISTANCE, 0.0));
 +            m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(((-clampedDelta) / SWIPEDISTANCE) * XDISTANCE, 0.0));
          }
@@ -585,8 +749,20 @@ index f58c186..cb180c0 100644
          PWORKSPACE->updateWindowDecos();
      }
  
+-    g_pHyprRenderer->damageMonitor(m_monitor.lock());
+-
 +    g_pHyprRenderer->damageMonitor(PMON);
-+    m_workspaceBegin->updateWindowDecos();
+     m_workspaceBegin->updateWindowDecos();
++}
++
++void CUnifiedWorkspaceSwipeGesture::cancel() {
++    if (!isGestureInProgress())
++        return;
++
++    m_delta          = 0;
++    m_velocity       = 0.0;
++    m_isRubberbanding = false;
++    end();
 +}
 +
 +void CUnifiedWorkspaceSwipeGesture::update(double delta) {
@@ -618,11 +794,12 @@ index f58c186..cb180c0 100644
 +    m_avgSpeed = static_cast<float>(std::abs(m_velocity));
 +    m_speedPoints++;
 +
-+    auto       workspaceIDLeft  = getWorkspaceIDNameFromString((*PSWIPEUSER ? "r-1" : "m-1")).id;
-+    auto       workspaceIDRight = getWorkspaceIDNameFromString((*PSWIPEUSER ? "r+1" : "m+1")).id;
++    const auto PMONITOR         = m_monitor.lock();
++    const auto targetLeftU      = neighborTarget((*PSWIPEUSER ? "r-1" : "m-1"), PMONITOR);
++    const auto targetRightU     = neighborTarget((*PSWIPEUSER ? "r+1" : "m+1"), PMONITOR);
 +
-+    const bool HAS_LEFT_NEIGHBOR  = (workspaceIDLeft != WORKSPACE_INVALID) && (workspaceIDLeft < m_workspaceBegin->m_id);
-+    const bool HAS_RIGHT_NEIGHBOR = (workspaceIDRight != WORKSPACE_INVALID) && (workspaceIDRight > m_workspaceBegin->m_id);
++    const bool HAS_LEFT_NEIGHBOR  = targetLeftU.valid() && [&] { const auto P = findTarget(targetLeftU); return P && P != m_workspaceBegin; }();
++    const bool HAS_RIGHT_NEIGHBOR = targetRightU.valid() && [&] { const auto P = findTarget(targetRightU); return P && P != m_workspaceBegin; }();
 +    const bool CAN_CREATE_RIGHT   = (*PSWIPENEW != 0) && (m_workspaceBegin->getWindowCount() > 0);
 +    const bool WILL_RUBBERBAND    = ((delta < 0.0) && !HAS_LEFT_NEIGHBOR) || ((delta > 0.0) && !HAS_RIGHT_NEIGHBOR && !CAN_CREATE_RIGHT);
 +
@@ -641,66 +818,103 @@ index f58c186..cb180c0 100644
 +        m_initialDirection = 0;
 +    }
 +
-     g_pHyprRenderer->damageMonitor(m_monitor.lock());
++    g_pHyprRenderer->damageMonitor(m_monitor.lock());
  
--    m_workspaceBegin->updateWindowDecos();
--
 -    if (*PSWIPEFOREVER) {
 -        if (abs(m_delta) >= SWIPEDISTANCE) {
+-            const auto MONITOR = m_monitor.lock();
+-            const auto SESSION = m_sessionID;
+-            const auto SERIAL  = m_sessionSerial;
+-            // Refocus callbacks may start (and even finish) a replacement after our reset.
+-            if (endSegment() && !isGestureInProgress() && m_sessionSerial == SERIAL && begin(MONITOR))
+-                m_sessionID = SESSION;
 +    if (*PSWIPEFOREVER && !WILL_RUBBERBAND) {
 +        if (std::abs(m_delta) >= SWIPEDISTANCE) {
 +            m_displayedDelta = m_delta;
 +            applyVisualDelta(m_displayedDelta);
-             end();
-             begin();
++            end();
++            begin();
          }
-@@ -186,6 +370,9 @@ void CUnifiedWorkspaceSwipeGesture::end() {
-     if (!isGestureInProgress())
-         return;
+     }
+ }
  
+ void CUnifiedWorkspaceSwipeGesture::end() {
+-    endSegment();
+-}
+-
+-bool CUnifiedWorkspaceSwipeGesture::endSegment() {
+     if (!isGestureInProgress())
+-        return false;
+-    if (!validOrigin()) {
+-        cancel();
+-        return false;
+-    }
++        return;
+ 
+-    const auto  SESSION      = m_sessionID;
+-    const auto  ORIGIN       = m_workspaceBegin;
+-    const auto  MONITOR      = m_monitor.lock();
+-    const auto  OWNS_SESSION = [this, SESSION, &ORIGIN, &MONITOR] { return m_sessionID == SESSION && m_workspaceBegin == ORIGIN && m_monitor == MONITOR; };
 +    m_renderPreListener.reset();
 +    m_hasLastRenderTime = false;
-+
+ 
      static auto PSWIPEPERC    = CConfigValue<Config::FLOAT>("gestures:workspace_swipe_cancel_ratio");
      static auto PSWIPEDIST    = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_distance");
-     static auto PSWIPEFORC    = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_min_speed_to_force");
-@@ -195,18 +382,20 @@ void CUnifiedWorkspaceSwipeGesture::end() {
+@@ -377,87 +397,114 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
      const auto  ANIMSTYLE     = m_workspaceBegin->m_renderOffset->getStyle();
      const bool  VERTANIMS     = ANIMSTYLE == "slidevert" || ANIMSTYLE.starts_with("slidefadevert");
  
 -    // commit
--    auto       workspaceIDLeft  = getWorkspaceIDNameFromString((*PSWIPEUSER ? "r-1" : "m-1")).id;
--    auto       workspaceIDRight = getWorkspaceIDNameFromString((*PSWIPEUSER ? "r+1" : "m+1")).id;
--    const auto SWIPEDISTANCE    = std::clamp(*PSWIPEDIST, sc<int64_t>(1LL), sc<int64_t>(UINT32_MAX));
-+    auto        workspaceIDLeft  = getWorkspaceIDNameFromString((*PSWIPEUSER ? "r-1" : "m-1")).id;
-+    auto        workspaceIDRight = getWorkspaceIDNameFromString((*PSWIPEUSER ? "r+1" : "m+1")).id;
-+    const auto  SWIPEDISTANCE    = std::clamp(*PSWIPEDIST, sc<int64_t>(1LL), sc<int64_t>(UINT32_MAX));
+-    auto       workspaceLeft  = State::Workspace::resolver()->getWorkspaceTargetFromString((*PSWIPEUSER ? "r-1" : "m-1"), m_monitor.lock());
+-    auto       workspaceRight = State::Workspace::resolver()->getWorkspaceTargetFromString((*PSWIPEUSER ? "r+1" : "m+1"), m_monitor.lock());
+-    const auto SWIPEDISTANCE  = std::clamp(*PSWIPEDIST, sc<int64_t>(1LL), sc<int64_t>(UINT32_MAX));
++    const auto MON = m_monitor.lock();
++    if (!MON) {
++        m_workspaceBegin->m_forceRendering = false;
++        m_workspaceBegin->m_renderOffset->setValueAndWarp({});
++        m_workspaceBegin.reset();
++        return;
++    }
  
 -    // If we've been swiping off the right end with PSWIPENEW enabled, there is
 -    // no workspace there yet, and we need to choose an ID for a new one now.
--    if (workspaceIDRight <= m_workspaceBegin->m_id && *PSWIPENEW)
-+    const bool  HAS_LEFT_NEIGHBOR  = (workspaceIDLeft != WORKSPACE_INVALID) && (workspaceIDLeft < m_workspaceBegin->m_id);
-+    const bool  HAS_RIGHT_NEIGHBOR = (workspaceIDRight != WORKSPACE_INVALID) && (workspaceIDRight > m_workspaceBegin->m_id);
+-    const auto BEGIN_ID = m_workspaceBegin->numberedID();
+-    const auto RIGHT_ID = workspaceRight.id ? std::get_if<Workspace::SWorkspaceNumberedID>(&*workspaceRight.id) : nullptr;
+-    if (BEGIN_ID && RIGHT_ID && RIGHT_ID->value <= *BEGIN_ID && *PSWIPENEW)
+-        workspaceRight = State::Workspace::resolver()->getWorkspaceTargetFromString("r+1", m_monitor.lock());
++    auto targetLeft = neighborTarget((*PSWIPEUSER ? "r-1" : "m-1"), MON);
++    auto        targetRight      = neighborTarget((*PSWIPEUSER ? "r+1" : "m+1"), MON);
++    const auto  SWIPEDISTANCE    = std::clamp(*PSWIPEDIST, sc<int64_t>(1LL), sc<int64_t>(UINT32_MAX));
+ 
+-    if (!workspaceLeft.valid() || !workspaceRight.valid()) {
+-        cancel();
+-        return false;
+-    }
 +    const bool  CAN_CREATE_RIGHT   = (*PSWIPENEW != 0) && (m_workspaceBegin->getWindowCount() > 0);
-+    const bool  AT_EDGE_NOW        = ((m_delta < 0.0) && !HAS_LEFT_NEIGHBOR) || ((m_delta > 0.0) && !HAS_RIGHT_NEIGHBOR && !CAN_CREATE_RIGHT);
++    const bool  HAS_RIGHT_REAL     = targetRight.valid() && [&] { const auto P = findTarget(targetRight); return P && P != m_workspaceBegin; }();
++    const bool  HAS_LEFT_NEIGHBOR  = targetLeft.valid() && [&] { const auto P = findTarget(targetLeft); return P && P != m_workspaceBegin; }();
++    const bool  HAS_RIGHT_NEIGHBOR = HAS_RIGHT_REAL || CAN_CREATE_RIGHT;
++    const bool  AT_EDGE_NOW        = ((m_delta < 0.0) && !HAS_LEFT_NEIGHBOR) || ((m_delta > 0.0) && !HAS_RIGHT_NEIGHBOR);
 +
-+    if (!HAS_RIGHT_NEIGHBOR && CAN_CREATE_RIGHT)
-         workspaceIDRight = getWorkspaceIDNameFromString("r+1").id;
++    if (!HAS_RIGHT_REAL && CAN_CREATE_RIGHT)
++        targetRight = neighborTarget("r+1", MON);
  
--    auto         PWORKSPACER = State::workspaceState()->query().id(workspaceIDRight).run(); // not guaranteed if PSWIPENEW || PSWIPENUMBER
--    auto         PWORKSPACEL = State::workspaceState()->query().id(workspaceIDLeft).run();  // not guaranteed if PSWIPENUMBER
-+    auto         PWORKSPACER = HAS_RIGHT_NEIGHBOR ? State::workspaceState()->query().id(workspaceIDRight).run() : nullptr;
-+    auto         PWORKSPACEL = HAS_LEFT_NEIGHBOR ? State::workspaceState()->query().id(workspaceIDLeft).run() : nullptr;
+-    // Our own activation emits the same signals that invalidate an externally replaced session.
+-    resetListeners();
++    auto         PWORKSPACER = targetRight.valid() ? findTarget(targetRight) : nullptr;
++    auto         PWORKSPACEL = targetLeft.valid() ? findTarget(targetLeft) : nullptr;
  
-     const auto   RENDEROFFSETMIDDLE = m_workspaceBegin->m_renderOffset->value();
-     const auto   XDISTANCE          = m_monitor->m_size.x + *PWORKSPACEGAP;
-@@ -214,30 +403,67 @@ void CUnifiedWorkspaceSwipeGesture::end() {
+-    auto       PWORKSPACER = State::Workspace::state()->find(workspaceRight); // not guaranteed if PSWIPENEW || PSWIPENUMBER
+-    auto       PWORKSPACEL = State::Workspace::state()->find(workspaceLeft);  // not guaranteed if PSWIPENUMBER
++    const auto   RENDEROFFSETMIDDLE = m_workspaceBegin->m_renderOffset->value();
++    const auto   XDISTANCE          = m_monitor->m_size.x + *PWORKSPACEGAP;
++    const auto   YDISTANCE          = m_monitor->m_size.y + *PWORKSPACEGAP;
  
-     PHLWORKSPACE pSwitchedTo = nullptr;
- 
--    if ((abs(m_delta) < SWIPEDISTANCE * *PSWIPEPERC && (*PSWIPEFORC == 0 || (*PSWIPEFORC != 0 && m_avgSpeed < *PSWIPEFORC))) || abs(m_delta) < 2) {
--        // revert
--        if (abs(m_delta) < 2) {
+-    const auto RENDEROFFSETMIDDLE = m_workspaceBegin->m_renderOffset->value();
+-    const auto XDISTANCE          = m_monitor->m_size.x + *PWORKSPACEGAP;
+-    const auto YDISTANCE          = m_monitor->m_size.y + *PWORKSPACEGAP;
++    PHLWORKSPACE pSwitchedTo = nullptr;
++
 +    // Decay stale velocity if fingers paused on the trackpad before lifting
 +    if (m_hasLastUpdate) {
 +        const double pauseMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_lastUpdateTime).count();
@@ -709,7 +923,14 @@ index f58c186..cb180c0 100644
 +        else if (pauseMs > 60.0)
 +            m_velocity *= std::exp(-(pauseMs - 60.0) / 40.0);
 +    }
-+
+ 
+-    if ((abs(m_delta) < SWIPEDISTANCE * *PSWIPEPERC && (*PSWIPEFORC == 0 || (*PSWIPEFORC != 0 && m_avgSpeed < *PSWIPEFORC))) || abs(m_delta) < 2) {
+-        // revert
+-        if (abs(m_delta) < 2) {
+-            if (PWORKSPACEL != m_workspaceBegin)
+-                release(PWORKSPACEL);
+-            if (PWORKSPACER != m_workspaceBegin)
+-                release(PWORKSPACER);
 +    // macOS Spaces commit/cancel decision using signed release velocity + distance
 +    const double velInDir      = (m_delta > 0) ? m_velocity : -m_velocity;
 +    const bool   FLING_COMMIT  = (*PSWIPEFORC != 0) && (velInDir >= *PSWIPEFORC) && (std::abs(m_delta) >= 8.0);
@@ -721,10 +942,10 @@ index f58c186..cb180c0 100644
 +    if (SHOULD_REVERT) {
 +        const bool HAS_VISUAL_OFFSET = std::abs(RENDEROFFSETMIDDLE.x) > 0.5 || std::abs(RENDEROFFSETMIDDLE.y) > 0.5;
 +        if (std::abs(m_delta) < 2.0 && !HAS_VISUAL_OFFSET) {
-             if (PWORKSPACEL)
-                 PWORKSPACEL->m_renderOffset->setValueAndWarp(Vector2D(0, 0));
-             if (PWORKSPACER)
-                 PWORKSPACER->m_renderOffset->setValueAndWarp(Vector2D(0, 0));
++            if (PWORKSPACEL)
++                PWORKSPACEL->m_renderOffset->setValueAndWarp(Vector2D(0, 0));
++            if (PWORKSPACER)
++                PWORKSPACER->m_renderOffset->setValueAndWarp(Vector2D(0, 0));
              m_workspaceBegin->m_renderOffset->setValueAndWarp(Vector2D(0, 0));
 +            m_bouncingWorkspace.reset();
 +            m_virtualNeighborWorkspace.reset();
@@ -732,12 +953,12 @@ index f58c186..cb180c0 100644
          } else {
 -            if (m_delta < 0) {
 -                // to left
+-                if (PWORKSPACEL) {
 +            if (IS_EDGE_BOUNCE) {
 +                // Ensure even a sub-vblank fast flick against an edge visibly rebounds
 +                if (!HAS_VISUAL_OFFSET && std::abs(m_delta) >= 2.0)
 +                    applyVisualDelta(m_delta * 0.65);
- 
--                if (PWORKSPACEL) {
++
 +                // Keep pure matte-black edge void during the entire spring rebound
 +                m_bouncingWorkspace = m_workspaceBegin;
 +                m_virtualNeighborWorkspace.reset();
@@ -776,59 +997,126 @@ index f58c186..cb180c0 100644
              }
  
              *m_workspaceBegin->m_renderOffset = Vector2D();
-@@ -245,8 +471,9 @@ void CUnifiedWorkspaceSwipeGesture::end() {
- 
-         pSwitchedTo = m_workspaceBegin;
+         }
++
++        pSwitchedTo = m_workspaceBegin;
      } else if (m_delta < 0) {
 -        // switch to left
 -        const auto RENDEROFFSET = PWORKSPACEL ? PWORKSPACEL->m_renderOffset->value() : Vector2D();
+-
+-        if (!PWORKSPACEL) {
+-            PWORKSPACEL = State::Workspace::state()->create(workspaceLeft, MONITOR);
+-            if (!OWNS_SESSION())
+-                return false;
+-            if (!PWORKSPACEL || !validOrigin()) {
+-                cancel();
+-                return false;
+-            }
+-        }
+-        MONITOR->changeWorkspace(PWORKSPACEL);
+-        PWORKSPACEL->ready();
+-        if (!OWNS_SESSION())
+-            return false;
+-
+-        if (!MONITOR->m_enabled || ORIGIN->m_monitor != MONITOR || MONITOR->m_activeWorkspace != PWORKSPACEL) {
+-            cancel();
+-            return false;
+-        }
 +        // Switch to left — preserve exact visual offset even for a brand-new empty workspace
 +        const auto RENDEROFFSET = PWORKSPACEL ? PWORKSPACEL->m_renderOffset->value()
 +                                              : (RENDEROFFSETMIDDLE - (VERTANIMS ? Vector2D{0.0, YDISTANCE} : Vector2D{XDISTANCE, 0.0}));
  
-         if (PWORKSPACEL)
-             m_monitor->changeWorkspace(workspaceIDLeft);
-@@ -265,14 +492,18 @@ void CUnifiedWorkspaceSwipeGesture::end() {
+-        if (PWORKSPACEL) {
+-            PWORKSPACEL->m_renderOffset->setValue(RENDEROFFSET);
+-            PWORKSPACEL->m_alpha->setValueAndWarp(1.f);
+-        }
++        if (!PWORKSPACEL)
++            PWORKSPACEL = State::Workspace::state()->create(targetLeft, MON);
++        m_monitor->changeWorkspace(PWORKSPACEL);
++
++        PWORKSPACEL->m_renderOffset->setValue(RENDEROFFSET);
++        PWORKSPACEL->m_alpha->setValueAndWarp(1.f);
+ 
+         m_workspaceBegin->m_renderOffset->setValue(RENDEROFFSETMIDDLE);
+         if (VERTANIMS)
+@@ -466,36 +513,25 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
              *m_workspaceBegin->m_renderOffset = Vector2D(XDISTANCE, 0.0);
          m_workspaceBegin->m_alpha->setValueAndWarp(1.f);
  
--        g_pInputManager->unconstrainMouse();
 +        m_bouncingWorkspace.reset();
 +        m_virtualNeighborWorkspace.reset();
 +        m_virtualNeighborDir = 0;
++
+         g_pInputManager->unconstrainMouse();
++        Log::logger->log(Log::DEBUG, "Ended swipe to the left");
  
-+        g_pInputManager->unconstrainMouse();
-         Log::logger->log(Log::DEBUG, "Ended swipe to the left");
- 
-         pSwitchedTo = PWORKSPACEL;
+-        LOG(Log::DEBUG, "Ended swipe to the left");
++        pSwitchedTo = PWORKSPACEL;
      } else {
 -        // switch to right
 -        const auto RENDEROFFSET = PWORKSPACER ? PWORKSPACER->m_renderOffset->value() : Vector2D();
+-
+-        if (!PWORKSPACER) {
+-            PWORKSPACER = State::Workspace::state()->create(workspaceRight, MONITOR);
+-            if (!OWNS_SESSION())
+-                return false;
+-            if (!PWORKSPACER || !validOrigin()) {
+-                cancel();
+-                return false;
+-            }
+-        }
+-        MONITOR->changeWorkspace(PWORKSPACER);
+-        PWORKSPACER->ready();
+-        if (!OWNS_SESSION())
+-            return false;
+-
+-        if (!MONITOR->m_enabled || ORIGIN->m_monitor != MONITOR || MONITOR->m_activeWorkspace != PWORKSPACER) {
+-            cancel();
+-            return false;
+-        }
 +        // Switch to right — preserve exact visual offset even for a brand-new empty workspace
 +        const auto RENDEROFFSET = PWORKSPACER ? PWORKSPACER->m_renderOffset->value()
 +                                              : (RENDEROFFSETMIDDLE + (VERTANIMS ? Vector2D{0.0, YDISTANCE} : Vector2D{XDISTANCE, 0.0}));
  
-         if (PWORKSPACER)
-             m_monitor->changeWorkspace(workspaceIDRight);
-@@ -291,8 +522,11 @@ void CUnifiedWorkspaceSwipeGesture::end() {
+-        if (PWORKSPACER) {
+-            PWORKSPACER->m_renderOffset->setValue(RENDEROFFSET);
+-            PWORKSPACER->m_alpha->setValueAndWarp(1.f);
+-        }
++        if (!PWORKSPACER)
++            PWORKSPACER = State::Workspace::state()->create(targetRight, MON);
++        m_monitor->changeWorkspace(PWORKSPACER);
++
++        PWORKSPACER->m_renderOffset->setValue(RENDEROFFSET);
++        PWORKSPACER->m_alpha->setValueAndWarp(1.f);
+ 
+         m_workspaceBegin->m_renderOffset->setValue(RENDEROFFSETMIDDLE);
+         if (VERTANIMS)
+@@ -504,16 +540,45 @@ bool CUnifiedWorkspaceSwipeGesture::endSegment() {
              *m_workspaceBegin->m_renderOffset = Vector2D(-XDISTANCE, 0.0);
          m_workspaceBegin->m_alpha->setValueAndWarp(1.f);
  
--        g_pInputManager->unconstrainMouse();
 +        m_bouncingWorkspace.reset();
 +        m_virtualNeighborWorkspace.reset();
 +        m_virtualNeighborDir = 0;
++
+         g_pInputManager->unconstrainMouse();
++        Log::logger->log(Log::DEBUG, "Ended swipe to the right");
  
-+        g_pInputManager->unconstrainMouse();
-         Log::logger->log(Log::DEBUG, "Ended swipe to the right");
+-        LOG(Log::DEBUG, "Ended swipe to the right");
++        pSwitchedTo = PWORKSPACER;
+     }
  
-         pSwitchedTo = PWORKSPACER;
-@@ -306,8 +540,13 @@ void CUnifiedWorkspaceSwipeGesture::end() {
-         PWORKSPACER->m_forceRendering = false;
-     m_workspaceBegin->m_forceRendering = false;
+     g_pHyprRenderer->damageMonitor(m_monitor.lock());
  
--    m_workspaceBegin   = nullptr;
--    m_initialDirection = 0;
+-    finishParticipants(m_delta < 0 ? PWORKSPACEL : PWORKSPACER);
+-    restoreLayers();
+-    reset();
++    if (PWORKSPACEL)
++        PWORKSPACEL->m_forceRendering = false;
++    if (PWORKSPACER)
++        PWORKSPACER->m_forceRendering = false;
++    m_workspaceBegin->m_forceRendering = false;
++
 +    m_workspaceBegin     = nullptr;
 +    m_displayedDelta     = 0;
 +    m_initialDirection   = 0;
@@ -836,51 +1124,112 @@ index f58c186..cb180c0 100644
 +    m_velocity           = 0.0;
 +    m_isRubberbanding    = false;
 +    m_hasVirtualNeighbor = false;
- 
++
      g_pInputManager->refocus();
- 
-diff --git i/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp w/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
-index 4dbb6c5..f63acd1 100644
---- i/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
-+++ w/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
-@@ -1,25 +1,54 @@
+-    return true;
++
++    // apply alpha
++    if (pSwitchedTo) {
++        const auto FSWINDOW         = Fullscreen::controller()->getFullscreenWindow(pSwitchedTo);
++        const auto FS_MODE_INTERNAL = FSWINDOW ? Fullscreen::controller()->getFullscreenModes(FSWINDOW).internal : Fullscreen::FSMODE_NONE;
++        const auto SPACE = pSwitchedTo->space();
++        const bool HIDE = FS_MODE_INTERNAL == Fullscreen::FSMODE_FULLSCREEN &&
++            (!FSWINDOW || !Fullscreen::controller()->layoutManagedFS(FSWINDOW) ||
++             (SPACE && SPACE->algorithm() && Fullscreen::controller()->hasFullscreen(pSwitchedTo, true)));
++
++        for (auto const& ls : MON->m_layerSurfaceLayers[2]) {
++            *ls->alpha()[Desktop::View::LS_ALPHA_FADE] = HIDE ? 0.F : 1.F;
++        }
++    }
+ }
+diff --git a/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp b/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
+index ed8bea0..ea983f8 100644
+--- a/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
++++ b/src/managers/input/UnifiedWorkspaceSwipeGesture.hpp
+@@ -1,63 +1,60 @@
  #pragma once
  
  #include "../../helpers/memory/Memory.hpp"
-+#include "../../helpers/signal/Signal.hpp"
+-#include "../../desktop/DesktopTypes.hpp"
+ #include "../../helpers/signal/Signal.hpp"
+-#include <hyprutils/math/Vector2D.hpp>
 +#include "../../helpers/math/Math.hpp"
- #include "../../desktop/DesktopTypes.hpp"
- 
-+#include <chrono>
-+#include <optional>
++#include "../../desktop/DesktopTypes.hpp"
 +
++#include <chrono>
+ #include <optional>
+-#include <vector>
+ 
  class CUnifiedWorkspaceSwipeGesture {
    public:
+-    void     begin();
+-    bool     begin(PHLMONITOR monitor);
+-    void     update(double delta);
+-    void     end();
+-    void     cancel();
 +    CUnifiedWorkspaceSwipeGesture() = default;
 +    ~CUnifiedWorkspaceSwipeGesture();
-+
-     void begin();
-     void update(double delta);
-     void end();
  
-     bool isGestureInProgress();
+-    bool     isGestureInProgress();
+-    uint64_t sessionID() const;
++    bool  begin(PHLMONITOR monitor);
++    void  update(double delta);
++    void  end();
++    void  cancel();
+ 
+-  private:
+-    struct SParticipant {
+-        PHLWORKSPACEREF                          workspace;
+-        Hyprutils::Math::Vector2D                offset;
+-        float                                    alpha  = 1.F;
+-        bool                                     forced = false;
+-        std::optional<Hyprutils::Math::Vector2D> previewOffset;
+-        std::optional<float>                     previewAlpha;
+-    };
++    uint64_t sessionID() const {
++        return m_sessionSerial;
++    }
+ 
+-    SParticipant&             acquire(PHLWORKSPACE workspace);
+-    void                      setPreviewOffset(PHLWORKSPACE workspace, const Hyprutils::Math::Vector2D& offset);
+-    void                      setPreviewAlpha(PHLWORKSPACE workspace, float alpha);
+-    void                      restore(const SParticipant& participant);
+-    void                      release(PHLWORKSPACE workspace);
+-    void                      releaseOtherParticipants(PHLWORKSPACE workspace);
+-    void                      finishParticipants(PHLWORKSPACE animatedNeighbor = nullptr);
+-    void                      restoreLayers();
+-    void                      reset();
+-    void                      resetListeners();
+-    bool                      validOrigin() const;
+-    bool                      endSegment();
++    bool isGestureInProgress();
 +    bool isRubberbanding() const {
 +        return m_isRubberbanding;
 +    }
 +    bool                    isBouncingWorkspace(PHLWORKSPACE ws) const;
 +    std::optional<Vector2D> virtualNeighborOffset(PHLWORKSPACE ws, PHLMONITOR pMonitor) const;
  
-   private:
--    PHLWORKSPACE  m_workspaceBegin = nullptr;
--    PHLMONITORREF m_monitor;
+-    std::vector<SParticipant> m_participants;
+-    PHLWORKSPACE              m_workspaceBegin = nullptr;
+-    PHLMONITORREF             m_monitor;
+-
+-    double                    m_delta            = 0;
+-    int                       m_initialDirection = 0;
+-    float                     m_avgSpeed         = 0;
+-    int                       m_speedPoints      = 0;
+-    uint64_t                  m_sessionID        = 0;
+-    uint64_t                  m_sessionSerial    = 0;
+-
+-    struct {
+-        CHyprSignalListener monitorDisconnect;
+-        CHyprSignalListener monitorDestroy;
+-        CHyprSignalListener workspaceMonitorChanged;
+-        CHyprSignalListener workspaceActiveChanged;
+-    } m_listeners;
++  private:
 +    void                                  onRenderPre(PHLMONITOR pMonitor);
 +    void                                  applyVisualDelta(double effDelta);
- 
--    double        m_delta            = 0;
--    int           m_initialDirection = 0;
--    float         m_avgSpeed         = 0;
--    int           m_speedPoints      = 0;
--    int           m_touchID          = 0;
++
 +    PHLWORKSPACE                          m_workspaceBegin = nullptr;
 +    PHLMONITORREF                         m_monitor;
 +
@@ -901,14 +1250,15 @@ index 4dbb6c5..f63acd1 100644
 +    int                                   m_virtualNeighborDir = 0; // -1 = left empty, +1 = right empty
 +    PHLWORKSPACEREF                       m_bouncingWorkspace;
 +    PHLWORKSPACEREF                       m_virtualNeighborWorkspace;
++    uint64_t                              m_sessionSerial = 0;
 +    CHyprSignalListener                   m_renderPreListener;
  
      friend class CWorkspaceSwipeGesture;
      friend class CInputManager;
-diff --git i/src/managers/input/trackpad/gestures/ScrollMoveGesture.cpp w/src/managers/input/trackpad/gestures/ScrollMoveGesture.cpp
-index af20c01..6340c97 100644
---- i/src/managers/input/trackpad/gestures/ScrollMoveGesture.cpp
-+++ w/src/managers/input/trackpad/gestures/ScrollMoveGesture.cpp
+diff --git a/src/managers/input/trackpad/gestures/ScrollMoveGesture.cpp b/src/managers/input/trackpad/gestures/ScrollMoveGesture.cpp
+index 77aeeef..0e44b40 100644
+--- a/src/managers/input/trackpad/gestures/ScrollMoveGesture.cpp
++++ b/src/managers/input/trackpad/gestures/ScrollMoveGesture.cpp
 @@ -9,14 +9,43 @@
  #include "../../../../layout/space/Space.hpp"
  #include "../../../../config/ConfigValue.hpp"
@@ -960,15 +1310,15 @@ index af20c01..6340c97 100644
      m_velocity           = 0.0;
 +    m_hasLastRenderTime  = false;
 +    m_lastInputWallTime  = std::chrono::steady_clock::now();
- 
--    m_startedOffset = LAYOUT ? LAYOUT->normalizedTapeOffset() : 0.0;
--    m_startedColumn = LAYOUT ? LAYOUT->currentColumn() : nullptr;
++
 +    m_startedOffset   = LAYOUT ? LAYOUT->normalizedTapeOffset() : 0.0;
 +    m_virtualOffset   = m_startedOffset;
 +    m_targetOffset    = m_startedOffset;
 +    m_displayedOffset = m_startedOffset;
 +    m_startedColumn   = LAYOUT ? LAYOUT->currentColumn() : nullptr;
-+
+ 
+-    m_startedOffset = LAYOUT ? LAYOUT->normalizedTapeOffset() : 0.0;
+-    m_startedColumn = LAYOUT ? LAYOUT->currentColumn() : nullptr;
 +    m_renderPreListener.reset();
 +
 +    if (LAYOUT) {
@@ -1048,7 +1398,9 @@ index af20c01..6340c97 100644
 +        targetOffset = minBound + appleRubberband(m_virtualOffset - minBound, SCROLL_GESTURE_RUBBERBAND_DIM);
 +    else if (m_virtualOffset > maxBound)
 +        targetOffset = maxBound + appleRubberband(m_virtualOffset - maxBound, SCROLL_GESTURE_RUBBERBAND_DIM);
-+
+ 
+-        if (DT > 0.0) {
+-            const double INSTANT_VELOCITY = NORMALIZED_OFFSET_DELTA / DT;
 +    m_targetOffset      = targetOffset;
 +    m_lastInputWallTime = std::chrono::steady_clock::now();
 +
@@ -1056,11 +1408,9 @@ index af20c01..6340c97 100644
 +        if (m_hasLastUpdate && e.swipe->timeMs > m_lastUpdateTimeMs) {
 +            const double DT = std::clamp((e.swipe->timeMs - m_lastUpdateTimeMs) / 1000.0, 0.002, 0.150);
  
--        if (DT > 0.0) {
-             const double INSTANT_VELOCITY = NORMALIZED_OFFSET_DELTA / DT;
--
++            const double INSTANT_VELOCITY = NORMALIZED_OFFSET_DELTA / DT;
              if (std::isfinite(INSTANT_VELOCITY))
-                 m_velocity = m_velocity * (1.0 - SCROLL_GESTURE_VELOCITY_SMOOTH) + INSTANT_VELOCITY * SCROLL_GESTURE_VELOCITY_SMOOTH;
+                 m_velocity = (m_velocity * (1.0 - SCROLL_GESTURE_VELOCITY_SMOOTH)) + (INSTANT_VELOCITY * SCROLL_GESTURE_VELOCITY_SMOOTH);
          }
 +
 +        m_hasLastUpdate    = true;
@@ -1091,13 +1441,13 @@ index af20c01..6340c97 100644
  
 -    const auto   CURRENT_FOCUS = Desktop::focusState()->window();
 +    SCROLLING->setGestureActive(false);
++
++    const auto CURRENT_FOCUS = Desktop::focusState()->window();
++    const bool CANCELLED     = e.swipe && e.swipe->cancelled;
  
 -    const bool   CANCELLED = e.swipe && e.swipe->cancelled;
 -    const double Δ         = (CANCELLED ? 0.0 : std::clamp(m_velocity / SCROLL_GESTURE_VELOCITY_DECAY, -SCROLL_GESTURE_MAX_PROJECTION, SCROLL_GESTURE_MAX_PROJECTION));
 -    const double PROJECTED = SCROLLING->normalizedTapeOffset() + Δ;
-+    const auto CURRENT_FOCUS = Desktop::focusState()->window();
-+    const bool CANCELLED     = e.swipe && e.swipe->cancelled;
-+
 +    // Decay stale release velocity if fingers paused on the trackpad before lifting
 +    if (e.swipe && m_hasLastUpdate && e.swipe->timeMs > m_lastUpdateTimeMs) {
 +        const double pauseMs = static_cast<double>(e.swipe->timeMs - m_lastUpdateTimeMs);
@@ -1139,10 +1489,10 @@ index af20c01..6340c97 100644
          const auto COL = SCROLLING->getColumnAtViewportCenter();
          if (COL && !COL->targetDatas.empty() && COL->targetDatas.front()->target) {
              if (const auto W = COL->targetDatas.front()->target->window(); W)
-diff --git i/src/managers/input/trackpad/gestures/ScrollMoveGesture.hpp w/src/managers/input/trackpad/gestures/ScrollMoveGesture.hpp
+diff --git a/src/managers/input/trackpad/gestures/ScrollMoveGesture.hpp b/src/managers/input/trackpad/gestures/ScrollMoveGesture.hpp
 index 26e51e0..f9995f2 100644
---- i/src/managers/input/trackpad/gestures/ScrollMoveGesture.hpp
-+++ w/src/managers/input/trackpad/gestures/ScrollMoveGesture.hpp
+--- a/src/managers/input/trackpad/gestures/ScrollMoveGesture.hpp
++++ b/src/managers/input/trackpad/gestures/ScrollMoveGesture.hpp
 @@ -1,7 +1,10 @@
  #pragma once
  
@@ -1190,12 +1540,12 @@ index 26e51e0..f9995f2 100644
 +    CHyprSignalListener                   m_renderPreListener;
 +    WP<Layout::Tiled::SColumnData>        m_startedColumn      = nullptr;
  };
-diff --git i/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp w/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp
-index f807e77..81ad6dd 100644
---- i/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp
-+++ w/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp
-@@ -10,20 +10,9 @@
- void CWorkspaceSwipeGesture::begin(const ITrackpadGesture::STrackpadGestureBegin& e) {
+diff --git a/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp b/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp
+index a0ff175..11678f8 100644
+--- a/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp
++++ b/src/managers/input/trackpad/gestures/WorkspaceSwipeGesture.cpp
+@@ -22,8 +22,6 @@ void CWorkspaceSwipeGesture::begin(const ITrackpadGesture::STrackpadGestureBegin
+     cancel();
      ITrackpadGesture::begin(e);
  
 -    static auto PSWIPENEW = CConfigValue<Config::INTEGER>("gestures:workspace_swipe_create_new");
@@ -1203,36 +1553,159 @@ index f807e77..81ad6dd 100644
      if (g_pSessionLockManager->isSessionLocked() || g_pUnifiedWorkspaceSwipe->isGestureInProgress())
          return;
  
+@@ -31,15 +29,6 @@ void CWorkspaceSwipeGesture::begin(const ITrackpadGesture::STrackpadGestureBegin
+     if (!MONITOR)
+         return;
+ 
 -    int onMonitor = 0;
--    for (auto const& w : State::workspaceState()->workspaces()) {
--        if (w->m_monitor == Desktop::focusState()->monitor() && !State::workspaceState()->isSpecial(w->m_id))
+-    for (auto const& w : State::Workspace::state()->workspaces()) {
+-        if (w->m_monitor == MONITOR && w->type() != Workspace::eWorkspaceType::SPECIAL)
 -            onMonitor++;
 -    }
 -
 -    if (onMonitor < 2 && !*PSWIPENEW)
 -        return; // disallow swiping when there's 1 workspace on a monitor
 -
-     g_pUnifiedWorkspaceSwipe->begin();
+     if (g_pUnifiedWorkspaceSwipe->begin(MONITOR))
+         m_sessionID = g_pUnifiedWorkspaceSwipe->sessionID();
+ }
+diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
+index 94233f5..226d7ab 100644
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -12,6 +12,7 @@
+ #include "../pointer/cursor/CursorManager.hpp"
+ #include "../pointer/PointerManager.hpp"
+ #include "../managers/input/InputManager.hpp"
++#include "../managers/input/UnifiedWorkspaceSwipeGesture.hpp"
+ #include "../animation/AnimationManager.hpp"
+ #include "../managers/fullscreen/FullscreenController.hpp"
+ #include "../managers/screenshare/ScreenshareManager.hpp"
+@@ -1013,7 +1014,8 @@ SP<ITexture> IHyprRenderer::createTexture(const SP<Aquamarine::IBuffer> buffer,
+     return tex;
  }
  
-diff --git i/src/render/Renderer.hpp w/src/render/Renderer.hpp
-index b4f5ab8..fab7f5f 100644
---- i/src/render/Renderer.hpp
-+++ w/src/render/Renderer.hpp
-@@ -266,7 +266,7 @@ namespace Render {
-         void renderWorkspaceWindows(PHLMONITOR, PHLWORKSPACE, const Time::steady_tp&); // renders workspace windows (no fullscreen) (tiled, floating, pinned, but no special)
-         void renderAllClientsForWorkspace(PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, const Time::steady_tp& now, const Vector2D& translate = {0, 0}, const float& scale = 1.f);
-         void renderWindow(PHLWINDOW, PHLMONITOR, const Time::steady_tp&, bool, eRenderPassMode, bool ignorePosition = false, bool standalone = false);
--        void renderLayer(PHLLS, PHLMONITOR, const Time::steady_tp&, bool popups = false, bool lockscreen = false);
-+        void renderLayer(PHLLS, PHLMONITOR, const Time::steady_tp&, bool popups = false, bool lockscreen = false, const Vector2D& layerOffset = {}, const CBox& customClipBox = {});
-         void renderSessionLockSurface(WP<SSessionLockSurface>, PHLMONITOR, const Time::steady_tp&);
-         void renderDragIcon(PHLMONITOR, const Time::steady_tp&);
-         void renderIMEPopup(CInputPopup*, PHLMONITOR, const Time::steady_tp&);
-diff --git i/src/render/pass/SurfacePassElement.cpp w/src/render/pass/SurfacePassElement.cpp
-index 6b1d507..6c765dd 100644
---- i/src/render/pass/SurfacePassElement.cpp
-+++ w/src/render/pass/SurfacePassElement.cpp
-@@ -126,14 +126,22 @@ CRegion CSurfacePassElement::opaqueRegion() {
+-void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pMonitor, const Time::steady_tp& time, bool popups, bool lockscreen, bool workspaceScene) {
++void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pMonitor, const Time::steady_tp& time, bool popups, bool lockscreen, bool workspaceScene,
++                                const Vector2D& layerOffset, const CBox& customClipBox) {
+     if (!pLayer)
+         return;
+ 
+@@ -1039,7 +1041,7 @@ void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pM
+ 
+     TRACY_GPU_ZONE("RenderLayer");
+ 
+-    const auto                       REALPOS = pLayer->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
++    const auto                       REALPOS = pLayer->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) + layerOffset;
+     const auto                       REALSIZ = pLayer->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
+ 
+     CSurfacePassElement::SRenderData renderdata = {pMonitor, time, REALPOS};
+@@ -1052,7 +1054,7 @@ void IHyprRenderer::renderLayer(CRenderContext& ctx, PHLLS pLayer, PHLMONITOR pM
+     renderdata.pLS                              = pLayer;
+     renderdata.blockBlurOptimization            = pLayer->m_layer == ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM || pLayer->m_layer == ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND;
+ 
+-    renderdata.clipBox = CBox{0, 0, pMonitor->m_size.x, pMonitor->m_size.y}.scale(pMonitor->m_scale).round();
++    renderdata.clipBox = customClipBox.empty() ? CBox{0, 0, pMonitor->m_size.x, pMonitor->m_size.y}.scale(pMonitor->m_scale).round() : customClipBox;
+     if (renderdata.blur && pLayer->m_ruleApplicator->ignoreAlpha().hasValue()) {
+         renderdata.discardMode |= DISCARD_ALPHA;
+         renderdata.discardOpacity = pLayer->m_ruleApplicator->ignoreAlpha().valueOrDefault();
+@@ -1256,19 +1258,70 @@ void IHyprRenderer::renderAllClientsForWorkspace(CRenderContext& ctx, PHLMONITOR
+     }
+ 
+     const auto SHELL_WORKSPACE = mode == eSceneMode::MONITOR ? nullptr : pWorkspace;
++    bool       hasWorkspaceSlide = false;
+     if LIKELY (sceneIncludesShell(mode) && !*PXPMODE) {
+-        renderMonitorBackground(ctx, pMonitor, time, SHELL_WORKSPACE, mode);
++        std::vector<Vector2D> offsets;
++        const auto pushOffset = [&](const Vector2D& off) {
++            if (std::abs(off.x) >= pMonitor->m_size.x || std::abs(off.y) >= pMonitor->m_size.y)
++                return;
++            if (std::ranges::none_of(offsets, [&](const auto& old) { return std::abs(old.x - off.x) < 1.0 && std::abs(old.y - off.y) < 1.0; }))
++                offsets.push_back(off);
++        };
+ 
+-        Event::bus()->m_events.render.stage.emit({RENDER_POST_WALLPAPER, pMonitor, ctx});
++        if (mode == eSceneMode::MONITOR) {
++            for (const auto& ws : State::workspaceState()->workspaces()) {
++                if (!ws || ws->type() == Workspace::eWorkspaceType::SPECIAL || ws->m_monitor != pMonitor || ws == pWorkspace ||
++                    (!ws->m_forceRendering && (!ws->m_renderOffset->isBeingAnimated() || ws->m_alpha->value() <= 0.F)))
++                    continue;
++                const auto off = ws->m_renderOffset->value();
++                hasWorkspaceSlide |= std::abs(off.x) > 0.01 || std::abs(off.y) > 0.01;
++                pushOffset(off);
++            }
+ 
+-        for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM]) {
+-            renderLayer(ctx, ls.lock(), pMonitor, time, false, false, mode != eSceneMode::MONITOR);
++            if (pWorkspace->type() != Workspace::eWorkspaceType::SPECIAL) {
++                const auto off = pWorkspace->m_renderOffset->value();
++                hasWorkspaceSlide |= std::abs(off.x) > 0.01 || std::abs(off.y) > 0.01;
++                if (g_pUnifiedWorkspaceSwipe)
++                    if (const auto neighbor = g_pUnifiedWorkspaceSwipe->virtualNeighborOffset(pWorkspace, pMonitor))
++                        pushOffset(*neighbor);
++                pushOffset(off);
++            }
++        }
++
++        if (hasWorkspaceSlide && !offsets.empty()) {
++            const double top = std::clamp(pMonitor->m_reservedArea.top(), 0.0, pMonitor->m_size.y);
++            const CBox belowBar = CBox{0.0, top, pMonitor->m_size.x, pMonitor->m_size.y - top}.scale(pMonitor->m_scale).round();
++            CRectPassElement::SRectData gapBg;
++            gapBg.box   = belowBar;
++            gapBg.color = CHyprColor(0.F, 0.F, 0.F, 1.F);
++            addPassElement(ctx, makeUnique<CRectPassElement>(gapBg));
++
++            for (const auto& off : offsets) {
++                for (const auto& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND])
++                    renderLayer(ctx, ls.lock(), pMonitor, time, false, false, false, off, belowBar);
++                for (const auto& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM])
++                    renderLayer(ctx, ls.lock(), pMonitor, time, false, false, false, off, belowBar);
++            }
++            if (top > 0) {
++                const CBox bar = CBox{0.0, 0.0, pMonitor->m_size.x, top}.scale(pMonitor->m_scale).round();
++                for (const auto& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND])
++                    renderLayer(ctx, ls.lock(), pMonitor, time, false, false, false, {}, bar);
++            }
++
++            renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_BACKGROUND, SHELL_WORKSPACE, mode);
++            Event::bus()->m_events.render.stage.emit({RENDER_POST_WALLPAPER, pMonitor, ctx});
++            renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_BOTTOM, SHELL_WORKSPACE, mode);
++        } else {
++            renderMonitorBackground(ctx, pMonitor, time, SHELL_WORKSPACE, mode);
++            Event::bus()->m_events.render.stage.emit({RENDER_POST_WALLPAPER, pMonitor, ctx});
++            for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM])
++                renderLayer(ctx, ls.lock(), pMonitor, time, false, false, mode != eSceneMode::MONITOR);
++            renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_BOTTOM, SHELL_WORKSPACE, mode);
+         }
+-        renderFadeouts(ctx, pMonitor, Desktop::FADEOUT_PLANE_LAYER_BOTTOM, SHELL_WORKSPACE, mode);
+     }
+ 
+-    // pre window pass
+-    if (preBlurQueued(ctx))
++    // Don't bake the mid-slide gap into the cached background blur.
++    if (!hasWorkspaceSlide && preBlurQueued(ctx))
+         addPassElement(ctx, makeUnique<CPreBlurElement>());
+ 
+     if UNLIKELY /* subjective? */ (Fullscreen::controller()->hasFullscreen(pWorkspace))
+diff --git a/src/render/Renderer.hpp b/src/render/Renderer.hpp
+index a5307fa..3366683 100644
+--- a/src/render/Renderer.hpp
++++ b/src/render/Renderer.hpp
+@@ -295,7 +295,8 @@ namespace Render {
+                                           const Vector2D& translate = {0, 0}, const float& scale = 1.f);
+         void renderWindow(CRenderContext& ctx, PHLWINDOW, PHLMONITOR, const SWindowRenderPresentation&, const Time::steady_tp&, bool, eRenderPassMode, bool ignorePosition = false,
+                           bool standalone = false);
+-        void renderLayer(CRenderContext& ctx, PHLLS, PHLMONITOR, const Time::steady_tp&, bool popups = false, bool lockscreen = false, bool workspaceScene = false);
++        void renderLayer(CRenderContext& ctx, PHLLS, PHLMONITOR, const Time::steady_tp&, bool popups = false, bool lockscreen = false, bool workspaceScene = false,
++                         const Vector2D& layerOffset = {}, const CBox& customClipBox = {});
+         void renderSessionLockSurface(CRenderContext& ctx, WP<SSessionLockSurface>, PHLMONITOR, const Time::steady_tp&);
+         void renderDragIcon(CRenderContext& ctx, PHLMONITOR, const Time::steady_tp&);
+         void renderIMEPopup(CRenderContext& ctx, CInputPopup*, PHLMONITOR, const Time::steady_tp&);
+diff --git a/src/render/pass/SurfacePassElement.cpp b/src/render/pass/SurfacePassElement.cpp
+index a67f1e5..016f922 100644
+--- a/src/render/pass/SurfacePassElement.cpp
++++ b/src/render/pass/SurfacePassElement.cpp
+@@ -126,14 +126,22 @@ CRegion CSurfacePassElement::opaqueRegion(Render::CRenderContext& ctx) {
      if (ALPHA < 1.F)
          return {};
  
@@ -1244,10 +1717,10 @@ index 6b1d507..6c765dd 100644
 -        return opaqueSurf.translate(m_data.pos + m_data.localPos - m_data.pMonitor->m_position).expand(-m_data.rounding);
 +        result = opaqueSurf.translate(m_data.pos + m_data.localPos - m_data.pMonitor->m_position).expand(-m_data.rounding);
 +    } else if (m_data.texture && m_data.texture->m_opaque) {
-+        result = boundingBox()->expand(-m_data.rounding);
++        result = boundingBox(ctx)->expand(-m_data.rounding);
      }
  
--    return m_data.texture && m_data.texture->m_opaque ? boundingBox()->expand(-m_data.rounding) : CRegion{};
+-    return m_data.texture && m_data.texture->m_opaque ? boundingBox(ctx)->expand(-m_data.rounding) : CRegion{};
 +    if (!result.empty() && !m_data.clipBox.empty() && m_data.pMonitor) {
 +        CBox logicalClip = m_data.clipBox.copy().scale(1.0 / m_data.pMonitor->m_scale).round();
 +        result.intersect(logicalClip);
@@ -1256,168 +1729,4 @@ index 6b1d507..6c765dd 100644
 +    return result;
  }
  
- CRegion CSurfacePassElement::visibleRegion(bool& cancel) {
-diff --git i/src/render/OpenGL.cpp w/src/render/OpenGL.cpp
---- i/src/render/OpenGL.cpp
-+++ w/src/render/OpenGL.cpp
-@@ -1606,6 +1606,9 @@
-                 damageClip.intersect(data.clipRegion);
-         }
- 
-+        if (data.damage)
-+            damageClip.intersect(*data.damage);
-+
-         if (!damageClip.empty()) {
-             damageClip.forEachRect([this](const auto& RECT) {
-                 scissor(&RECT, g_pHyprRenderer->m_renderData.transformDamage);
-diff --git i/src/render/Renderer.cpp w/src/render/Renderer.cpp
---- i/src/render/Renderer.cpp
-+++ w/src/render/Renderer.cpp
-@@ -10,6 +10,7 @@
- #include "../pointer/cursor/CursorManager.hpp"
- #include "../pointer/PointerManager.hpp"
- #include "../managers/input/InputManager.hpp"
-+#include "../managers/input/UnifiedWorkspaceSwipeGesture.hpp"
- #include "../animation/AnimationManager.hpp"
- #include "../managers/fullscreen/FullscreenController.hpp"
- #include "../desktop/view/Window.hpp"
-@@ -932,7 +933,7 @@
-     return tex;
- }
- 
--void IHyprRenderer::renderLayer(PHLLS pLayer, PHLMONITOR pMonitor, const Time::steady_tp& time, bool popups, bool lockscreen) {
-+void IHyprRenderer::renderLayer(PHLLS pLayer, PHLMONITOR pMonitor, const Time::steady_tp& time, bool popups, bool lockscreen, const Vector2D& layerOffset, const CBox& customClipBox) {
-     if (!pLayer)
-         return;
- 
-@@ -955,7 +956,7 @@
- 
-     TRACY_GPU_ZONE("RenderLayer");
- 
--    const auto                       REALPOS = pLayer->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
-+    const auto                       REALPOS = pLayer->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT) + layerOffset;
-     const auto                       REALSIZ = pLayer->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
- 
-     CSurfacePassElement::SRenderData renderdata = {pMonitor, time, REALPOS};
-@@ -968,7 +969,7 @@
-     renderdata.pLS                              = pLayer;
-     renderdata.blockBlurOptimization            = pLayer->m_layer == ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM || pLayer->m_layer == ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND;
- 
--    renderdata.clipBox = CBox{0, 0, pMonitor->m_size.x, pMonitor->m_size.y}.scale(pMonitor->m_scale).round();
-+    renderdata.clipBox = customClipBox.empty() ? CBox{0, 0, pMonitor->m_size.x, pMonitor->m_size.y}.scale(pMonitor->m_scale).round() : customClipBox;
-     if (renderdata.blur && pLayer->m_ruleApplicator->ignoreAlpha().hasValue()) {
-         renderdata.discardMode |= DISCARD_ALPHA;
-         renderdata.discardOpacity = pLayer->m_ruleApplicator->ignoreAlpha().valueOrDefault();
-@@ -1158,24 +1159,102 @@
-         return;
-     }
- 
-+    bool hasWorkspaceSlide = false;
-+
-     if LIKELY (!*PXPMODE) {
--        renderBackground(pMonitor);
-+        // Check if any workspace on this monitor is sliding (4-finger swipe, edge bounce, or workspace transition).
-+        // When sliding, move the entire desktop below the top menubar (including wallpaper & bottom layers)
-+        // in lockstep with each workspace, separated by a crisp matte-black macOS Spaces divider.
-+        std::vector<Vector2D> slidingDesktopOffsets;
-+        const auto            pushUniqueOffset = [&slidingDesktopOffsets, pMonitor](const Vector2D& off) {
-+            if (std::abs(off.x) >= pMonitor->m_size.x || std::abs(off.y) >= pMonitor->m_size.y)
-+                return;
-+            for (const auto& existing : slidingDesktopOffsets) {
-+                if (std::abs(existing.x - off.x) < 1.0 && std::abs(existing.y - off.y) < 1.0)
-+                    return;
-+            }
-+            slidingDesktopOffsets.push_back(off);
-+        };
- 
--        for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND]) {
--            renderLayer(ls.lock(), pMonitor, time);
-+        for (auto const& ws : State::workspaceState()->workspaces()) {
-+            if (!ws || ws->m_isSpecialWorkspace || ws->m_monitor != pMonitor || ws == pWorkspace)
-+                continue;
-+            const bool sliding = ws->m_renderOffset->isBeingAnimated() || ws->m_forceRendering;
-+            if (!sliding)
-+                continue;
-+            if (ws->m_alpha->value() <= 0.F && !ws->m_forceRendering)
-+                continue;
-+
-+            const Vector2D off = ws->m_renderOffset->value();
-+            if (std::abs(off.x) > 0.01 || std::abs(off.y) > 0.01)
-+                hasWorkspaceSlide = true;
-+
-+            pushUniqueOffset(off);
-         }
--        renderFadeouts(pMonitor, Desktop::FADEOUT_PLANE_LAYER_BACKGROUND);
- 
--        Event::bus()->m_events.render.stage.emit(RENDER_POST_WALLPAPER);
-+        if (pWorkspace && !pWorkspace->m_isSpecialWorkspace) {
-+            const Vector2D activeOff = pWorkspace->m_renderOffset->value();
-+            if (std::abs(activeOff.x) > 0.01 || std::abs(activeOff.y) > 0.01)
-+                hasWorkspaceSlide = true;
-+
-+            if (g_pUnifiedWorkspaceSwipe) {
-+                if (const auto virtOff = g_pUnifiedWorkspaceSwipe->virtualNeighborOffset(pWorkspace, pMonitor); virtOff.has_value())
-+                    pushUniqueOffset(*virtOff);
-+            }
- 
--        for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM]) {
--            renderLayer(ls.lock(), pMonitor, time);
-+            // Draw active desktop last so it stays cleanly on top of any tiny spring overshoot
-+            pushUniqueOffset(activeOff);
-+        }
-+
-+        if (hasWorkspaceSlide && !slidingDesktopOffsets.empty()) {
-+            const double topReserved  = std::clamp(pMonitor->m_reservedArea.top(), 0.0, pMonitor->m_size.y);
-+            const CBox   belowBarClip = CBox{0.0, topReserved, pMonitor->m_size.x, pMonitor->m_size.y - topReserved}.scale(pMonitor->m_scale).round();
-+            const CBox   barClip      = CBox{0.0, 0.0, pMonitor->m_size.x, topReserved}.scale(pMonitor->m_scale).round();
-+
-+            // Crisp matte-black backdrop behind the sliding spaces (fills the gap & edge-bounce void)
-+            CRectPassElement::SRectData gapBg;
-+            gapBg.box   = belowBarClip;
-+            gapBg.color = CHyprColor(0.F, 0.F, 0.F, 1.F);
-+            m_renderPass.add(makeUnique<CRectPassElement>(gapBg));
-+
-+            for (const auto& wsOff : slidingDesktopOffsets) {
-+                for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND]) {
-+                    renderLayer(ls.lock(), pMonitor, time, false, false, wsOff, belowBarClip);
-+                }
-+                for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM]) {
-+                    renderLayer(ls.lock(), pMonitor, time, false, false, wsOff, belowBarClip);
-+                }
-+            }
-+
-+            // Keep the static wallpaper strip directly behind the top menubar pinned so the bar never flickers
-+            if (topReserved > 0.0) {
-+                for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND]) {
-+                    renderLayer(ls.lock(), pMonitor, time, false, false, {}, barClip);
-+                }
-+            }
-+
-+            renderFadeouts(pMonitor, Desktop::FADEOUT_PLANE_LAYER_BACKGROUND);
-+            Event::bus()->m_events.render.stage.emit(RENDER_POST_WALLPAPER);
-+            renderFadeouts(pMonitor, Desktop::FADEOUT_PLANE_LAYER_BOTTOM);
-+        } else {
-+            renderBackground(pMonitor);
-+
-+            for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BACKGROUND]) {
-+                renderLayer(ls.lock(), pMonitor, time);
-+            }
-+            renderFadeouts(pMonitor, Desktop::FADEOUT_PLANE_LAYER_BACKGROUND);
-+
-+            Event::bus()->m_events.render.stage.emit(RENDER_POST_WALLPAPER);
-+
-+            for (auto const& ls : pMonitor->m_layerSurfaceLayers[ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM]) {
-+                renderLayer(ls.lock(), pMonitor, time);
-+            }
-+            renderFadeouts(pMonitor, Desktop::FADEOUT_PLANE_LAYER_BOTTOM);
-         }
--        renderFadeouts(pMonitor, Desktop::FADEOUT_PLANE_LAYER_BOTTOM);
-     }
- 
--    // pre window pass
--    if (preBlurQueued(pMonitor))
-+    // pre window pass — avoid baking a mid-slide black gap into the cached static blurFB
-+    if (!hasWorkspaceSlide && preBlurQueued(pMonitor))
-         m_renderPass.add(makeUnique<CPreBlurElement>());
- 
-     if UNLIKELY /* subjective? */ (Fullscreen::controller()->hasFullscreen(pWorkspace))
+ CRegion CSurfacePassElement::visibleRegion(Render::CRenderContext& ctx, bool& cancel) {
